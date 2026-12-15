@@ -78,3 +78,13 @@ class AccessTests(APITestCase):
         self.assertEqual(response.status_code, 200, response.data)
         stock.refresh_from_db()
         self.assertEqual(stock.cantidad_actual_stock, 5)
+        duplicate = self.client.post('/api/ventas/ventas/', {
+            'cliente_venta': customer.pk, 'empleado_venta': employee.pk, 'caja_venta': cash.pk,
+            'estado_venta': active.pk, 'detalles': [
+                {'producto_det_vent': product.pk, 'cantidad_det_vent': 3, 'precio_unitario_det_vent': '30.00'},
+                {'producto_det_vent': product.pk, 'cantidad_det_vent': 3, 'precio_unitario_det_vent': '30.00'},
+            ]}, format='json')
+        self.assertEqual(duplicate.status_code, 400)
+        stock.refresh_from_db()
+        self.assertEqual(stock.cantidad_actual_stock, 5)
+        self.assertEqual(Ventas.objects.count(), 1)
