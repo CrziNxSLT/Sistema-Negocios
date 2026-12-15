@@ -253,7 +253,7 @@ class StockAdjustmentAPIView(APIView):
         with transaction.atomic():
             # Para simplificar, ajustaremos la cantidad de la primera entrada de stock disponible.
             # En un sistema real, podrías necesitar especificar qué lote ajustar.
-            stock_entry = Stocks.objects.filter(producto_en_stock=product).first()
+            stock_entry = Stocks.objects.select_for_update().filter(producto_en_stock=product).first()
 
             if not stock_entry:
                 # Si no existe una entrada de stock, crear una para el ajuste (ej., para entrada inicial o ajuste positivo)
@@ -269,6 +269,8 @@ class StockAdjustmentAPIView(APIView):
                                     status=status.HTTP_400_BAD_REQUEST)
 
             old_stock_quantity = stock_entry.cantidad_actual_stock
+            if old_stock_quantity + quantity_change < 0:
+                return Response({"detail": "El ajuste dejaría el stock negativo."}, status=status.HTTP_400_BAD_REQUEST)
             stock_entry.cantidad_actual_stock += quantity_change
             stock_entry.save()
 
