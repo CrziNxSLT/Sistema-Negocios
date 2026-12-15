@@ -7,6 +7,7 @@ def preparar_referencias():
         Estados.objects.get_or_create(nombre_estado=nombre, defaults={'tipo_estado': tipo_estado})
     for nombre in ('APERTURA', 'CIERRE', 'INGRESO_VENTA'):
         Tipo_Evento.objects.get_or_create(nombre_evento=nombre)
-    Tipos_Movimientos.objects.get_or_create(nombre_movimiento='VENTA')
+    for nombre in ('VENTA', 'MOV_STOCK_AJUSTE'):
+        Tipos_Movimientos.objects.get_or_create(nombre_movimiento=nombre)
     Metodos_Pago.objects.get_or_create(nombre_metodo='EFECTIVO')
 
