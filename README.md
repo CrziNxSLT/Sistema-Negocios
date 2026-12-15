@@ -151,4 +151,10 @@ python manage.py seed_pos_demo --settings=DJANGO_PUERTO_REAL.demo_settings
 python manage.py runserver 127.0.0.1:8000 --settings=DJANGO_PUERTO_REAL.demo_settings
 ```
 
-El comando muestra una contraseña temporal para `demo_cajero` al crear la cuenta. Inicia Vite en otra terminal con `npm run dev` desde `FRONTEND`. La base de demostración se guarda como `demo.sqlite3` y queda excluida de Git.
+El comando muestra contraseñas temporales para `demo_cajero`, `demo_jefe` y `demo_cliente`. Inicia Vite en otra terminal con `npm run dev` desde `FRONTEND`. La base de demostración se guarda como `demo.sqlite3` y queda excluida de Git.
+
+## Caja e inventario
+
+Desde el menú de empleado o jefe se puede consultar el inventario por lote y abrir o cerrar la caja propia. El panel de caja muestra el saldo teórico y calcula la diferencia al cierre. Los jefes con registro de empleado activo pueden ajustar un lote indicando cantidad y motivo. Cada ajuste conserva el saldo anterior y el nuevo en el historial.
+
+La cuenta `demo_jefe` permite probar ajustes. La preparación de referencias mediante `preparar_pos` también crea el tipo de movimiento de ajuste si falta.
