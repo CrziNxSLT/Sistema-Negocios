@@ -1,0 +1,26 @@
+name: Importación temporal del proyecto
+on:
+  push:
+    branches: [Produccion]
+    paths: ['.github/workflows/importar-proyecto.yml']
+permissions:
+  contents: write
+jobs:
+  importar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+      - name: Verificar e importar el proyecto
+        run: |
+          set -euo pipefail
+          echo 'c85c8133631f07b115dd2991ca9a26a98418c5b9795c731066708527f6c32eb4  PUERTO_REAL-corregido.zip' | sha256sum --check
+          unzip -o -q PUERTO_REAL-corregido.zip
+          rm PUERTO_REAL-corregido.zip
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Importar código corregido del sistema'
+          git push origin HEAD:refs/heads/Produccion
