@@ -7,6 +7,7 @@ from HOME.models import (
     Promos_Clientes, Estados, Historial_Puntos, Clientes, Promociones_Descuento
 )
 import math
+from collections import Counter
 from django.utils import timezone
 from Auditoria.services import crear_registro
 
@@ -58,9 +59,15 @@ class VentaSerializer(serializers.ModelSerializer):
         promo_aplicada_instance = None
         descuento = 0
 
+        cantidades = Counter()
+        productos = {}
         for detalle_data in detalles_data:
             producto = detalle_data['producto_det_vent']
-            cantidad_solicitada = detalle_data['cantidad_det_vent']
+            productos[producto.pk] = producto
+            cantidades[producto.pk] += detalle_data['cantidad_det_vent']
+
+        for producto_id, cantidad_solicitada in cantidades.items():
+            producto = productos[producto_id]
             try:
                 stock = Stocks.objects.select_for_update().get(producto_en_stock=producto)
                 if stock.cantidad_actual_stock < cantidad_solicitada:
