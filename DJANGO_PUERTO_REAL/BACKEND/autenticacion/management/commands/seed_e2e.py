@@ -4,7 +4,7 @@ from django.core.management.base import BaseCommand, CommandError
 from autenticacion.models import Perfil
 from decimal import Decimal
 from Control_VENTAS.referencias import preparar_referencias
-from HOME.models import Categorias_Productos, Clientes, Empleados, Estados, Productos, Stocks, Historial_Caja
+from HOME.models import Categorias_Productos, Clientes, Empleados, Estados, Productos, Stocks, Historial_Caja, Proveedores
 from Abrir_Cerrar_CAJA.services import abrir_caja_service
 
 
@@ -21,6 +21,12 @@ class Command(BaseCommand):
             Perfil.objects.filter(usuario=user).update(rol=role)
         preparar_referencias()
         cajero = get_user_model().objects.get(username='e2e_empleado')
+        jefe = get_user_model().objects.get(username='e2e_jefe')
+        Empleados.objects.get_or_create(user_empleado=jefe, defaults={'dni_empleado': 'E2E-JEFE', 'telefono_empleado': ''})
+        Proveedores.objects.get_or_create(cuit_proveedor='E2E', defaults={
+            'nombre_proveedor': 'Proveedor E2E', 'razon_social_proveedor': 'Proveedor E2E',
+            'telefono_proveedor': '123', 'correo_proveedor': 'proveedor@example.com',
+            'estado_proveedor': Estados.objects.get(nombre_estado='ACTIVO')})
         empleado, _ = Empleados.objects.get_or_create(user_empleado=cajero,
             defaults={'dni_empleado': 'E2E', 'telefono_empleado': ''})
         cliente = get_user_model().objects.get(username='e2e_cliente')

@@ -6,7 +6,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from Control_VENTAS.referencias import preparar_referencias
 from Abrir_Cerrar_CAJA.services import abrir_caja_service
-from HOME.models import Categorias_Productos, Clientes, Empleados, Estados, Productos, Stocks
+from HOME.models import Categorias_Productos, Clientes, Empleados, Estados, Productos, Stocks, Proveedores
 
 
 class Command(BaseCommand):
@@ -38,6 +38,9 @@ class Command(BaseCommand):
             precio_unitario_compra_producto=Decimal('10.00'), precio_unitario_venta_producto=Decimal('15.00'),
             categoria_producto=categoria, estado_producto=estado)
         Stocks.objects.create(producto_en_stock=producto, cantidad_actual_stock=20, lote_stock=1, observaciones_stock='Demo')
+        Proveedores.objects.get_or_create(cuit_proveedor='DEMO', defaults={'nombre_proveedor': 'Proveedor Demo',
+            'razon_social_proveedor': 'Proveedor Demo', 'telefono_proveedor': '000',
+            'correo_proveedor': 'proveedor@example.com', 'estado_proveedor': Estados.objects.get(nombre_estado='ACTIVO')})
         abrir_caja_service(Decimal('100.00'), 'Demostración', empleado)
         self.stdout.write(f'Usuario demo_cajero, contraseña temporal {password}')
         self.stdout.write(f'Usuario demo_jefe, contraseña temporal {clave_jefe}')

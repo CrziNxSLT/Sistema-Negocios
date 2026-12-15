@@ -1,0 +1,9 @@
+{$STAGING_DOMAIN} {
+    @permitido remote_ip {$STAGING_ALLOWED_CIDRS}
+    handle @permitido {
+        reverse_proxy frontend:80
+    }
+    handle {
+        respond "Acceso restringido" 403
+    }
+}
