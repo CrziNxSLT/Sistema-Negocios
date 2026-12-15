@@ -134,3 +134,21 @@ docker compose --env-file .env.docker exec backend python manage.py revisar_stoc
 ```
 
 La tarea devuelve identificadores y cantidades de los productos que alcanzaron su umbral. No está programada periódicamente. Para usarla sin Docker, configura las URL de Redis en `.env` e inicia `celery -A DJANGO_PUERTO_REAL worker --loglevel=INFO` desde el directorio del backend.
+
+## Punto de venta
+
+Los roles EMPLEADO y JEFE con un registro de empleado activo pueden abrir el punto de venta desde su menú. Se requiere una caja abierta para ese empleado y un cliente registrado. El flujo actual registra cobros en efectivo, calcula el vuelto y actualiza stock, caja y auditoría. El servidor calcula el precio y reconoce reintentos de una misma operación.
+
+La versión inicial admite productos con un único registro de stock. Los pagos electrónicos, descuentos y productos con varios lotes requieren ampliaciones. Si se interrumpe la conexión durante el cobro, vuelve a la misma pestaña y consulta la operación pendiente antes de iniciar otra.
+
+Para preparar las referencias en una base existente, revisa los nombres de estados y ejecuta desde `BACKEND` el comando `python manage.py preparar_pos`. Aplica antes las migraciones con `python manage.py migrate`.
+
+Para probar con datos ficticios en una SQLite aislada, desde `BACKEND` ejecuta
+
+```powershell
+python manage.py migrate --settings=DJANGO_PUERTO_REAL.demo_settings
+python manage.py seed_pos_demo --settings=DJANGO_PUERTO_REAL.demo_settings
+python manage.py runserver 127.0.0.1:8000 --settings=DJANGO_PUERTO_REAL.demo_settings
+```
+
+El comando muestra una contraseña temporal para `demo_cajero` al crear la cuenta. Inicia Vite en otra terminal con `npm run dev` desde `FRONTEND`. La base de demostración se guarda como `demo.sqlite3` y queda excluida de Git.
