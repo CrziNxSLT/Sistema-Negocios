@@ -28,6 +28,7 @@ pyvenv.cfg
 .env.*
 !.env.example
 !.env.docker.example
+!.env.staging.example
 # Dependencias y artefactos
 node_modules/
 dist/

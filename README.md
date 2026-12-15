@@ -158,3 +158,25 @@ El comando muestra contraseñas temporales para `demo_cajero`, `demo_jefe` y `de
 Desde el menú de empleado o jefe se puede consultar el inventario por lote y abrir o cerrar la caja propia. El panel de caja muestra el saldo teórico y calcula la diferencia al cierre. Los jefes con registro de empleado activo pueden ajustar un lote indicando cantidad y motivo. Cada ajuste conserva el saldo anterior y el nuevo en el historial.
 
 La cuenta `demo_jefe` permite probar ajustes. La preparación de referencias mediante `preparar_pos` también crea el tipo de movimiento de ajuste si falta.
+
+## Compras, clientes y reportes
+
+El menú de jefe permite gestionar proveedores, crear órdenes pendientes y registrar su recepción. La recepción actualiza el stock y su historial una sola vez. Los productos con varios lotes requieren una recepción por lote que aún no está disponible. Los pagos de compras se gestionan por separado.
+
+Los jefes pueden crear y editar datos de clientes. Los empleados pueden buscarlos y cada cliente puede consultar su perfil y sus puntos. El reporte por período muestra ventas completadas, compras recibidas y productos destacados. Las compras se agrupan por fecha de creación de la orden.
+
+Ejecuta `python manage.py preparar_pos` desde `BACKEND` para preparar las referencias necesarias después de migrar. Revisa los estados existentes antes de ejecutarlo en una base con datos reales.
+
+## Preparar un servidor de pruebas
+
+`compose.staging.yaml` define un entorno separado con MySQL, Redis, Gunicorn, nginx y Caddy. Requiere un servidor Linux con Docker Compose, un dominio que resuelva a su IP y acceso a los puertos 80 y 443. Configura también el cortafuegos del servidor. Caddy solicita y renueva el certificado HTTPS cuando el dominio es accesible.
+
+1. Copia `.env.staging.example` a `.env.staging` en el servidor. Sustituye todas las claves de ejemplo por valores aleatorios. Define el dominio y las IP o redes autorizadas en `STAGING_ALLOWED_CIDRS`, separadas por espacios. Usa una base exclusiva cuyo nombre termine en `_staging`.
+2. Valida la configuración con `docker compose --env-file .env.staging -f compose.staging.yaml config --quiet`.
+3. Inicia con `docker compose --env-file .env.staging -f compose.staging.yaml up --build -d`.
+4. Prepara referencias con `docker compose --env-file .env.staging -f compose.staging.yaml exec backend python manage.py preparar_pos`.
+5. Ejecuta `docker compose --env-file .env.staging -f compose.staging.yaml exec backend python manage.py check --deploy` y verifica el acceso HTTPS desde una IP autorizada.
+
+Para cargar datos ficticios en esa base exclusiva, ejecuta `docker compose --env-file .env.staging -f compose.staging.yaml exec -e STAGING_SEED_ENABLED=true backend python manage.py seed_pos_demo`. El comando imprime claves temporales. Consérvalas en un gestor de secretos y evita compartirlas en registros. El comando se niega a sobrescribir cuentas existentes.
+
+La configuración no publica MySQL ni Redis. Mantén las copias de seguridad cifradas fuera del servidor y prueba su restauración. Activa HSTS gradualmente después de verificar HTTPS. Esta configuración requiere validar las imágenes y el acceso real en el servidor antes de usar datos reales.
