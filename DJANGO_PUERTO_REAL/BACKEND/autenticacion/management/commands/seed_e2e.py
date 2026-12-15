@@ -2,6 +2,10 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from autenticacion.models import Perfil
+from decimal import Decimal
+from Control_VENTAS.referencias import preparar_referencias
+from HOME.models import Categorias_Productos, Clientes, Empleados, Estados, Productos, Stocks, Historial_Caja
+from Abrir_Cerrar_CAJA.services import abrir_caja_service
 
 
 class Command(BaseCommand):
@@ -15,3 +19,19 @@ class Command(BaseCommand):
             user.set_password('e2e-test-password')
             user.save()
             Perfil.objects.filter(usuario=user).update(rol=role)
+        preparar_referencias()
+        cajero = get_user_model().objects.get(username='e2e_empleado')
+        empleado, _ = Empleados.objects.get_or_create(user_empleado=cajero,
+            defaults={'dni_empleado': 'E2E', 'telefono_empleado': ''})
+        cliente = get_user_model().objects.get(username='e2e_cliente')
+        Clientes.objects.get_or_create(user_cliente=cliente, defaults={'dni_cliente': 'E2E', 'telefono_cliente': ''})
+        categoria, _ = Categorias_Productos.objects.get_or_create(nombre_categoria='E2E')
+        producto, _ = Productos.objects.get_or_create(nombre_producto='Producto E2E', defaults={
+            'descripcion_producto': 'Prueba', 'precio_unitario_compra_producto': Decimal('10.00'),
+            'precio_unitario_venta_producto': Decimal('15.00'), 'categoria_producto': categoria,
+            'estado_producto': Estados.objects.get(nombre_estado='COMPLETADA'),
+        })
+        Stocks.objects.update_or_create(producto_en_stock=producto, lote_stock=1,
+            defaults={'cantidad_actual_stock': 100, 'observaciones_stock': 'E2E'})
+        if not Historial_Caja.objects.filter(empleado_hc=empleado, caja_hc__estado_caja__nombre_estado='ABIERTO').exists():
+            abrir_caja_service(Decimal('100.00'), 'E2E', empleado)

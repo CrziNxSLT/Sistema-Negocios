@@ -1,4 +1,5 @@
 from django.urls import path, include
+from .inventario import InventarioView, AjusteInventarioView
 from rest_framework.routers import DefaultRouter
 from .views import (
     StockListView, 
@@ -30,6 +31,8 @@ router = DefaultRouter()
 router.register(r'productos', ProductoViewSet, basename='producto')
 
 api_urlpatterns = [
+    path('inventario/', InventarioView.as_view(), name='inventario'),
+    path('inventario/ajuste/', AjusteInventarioView.as_view(), name='inventario-ajuste'),
     path('', include(router.urls)),
     path('stock/', StockListView.as_view(), name='stock-list'),
     path('stock/decrement/', StockDecrementAPIView.as_view(), name='stock-decrement'),

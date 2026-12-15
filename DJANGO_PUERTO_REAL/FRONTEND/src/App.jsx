@@ -12,6 +12,9 @@ import ClienteLayout from './components/cliente/ClienteLayout';
 import EmpleadoHome from './pages/empleado/EmpleadoHome';
 import JefeHome from './pages/jefe/JefeHome';
 import ClienteHome from './pages/cliente/ClienteHome';
+import PuntoVenta from './pages/PuntoVenta';
+import InventarioPage from './pages/InventarioPage';
+import CajaPage from './pages/CajaPage';
 
 // NOTE: The old HomePage and ControlStockPage are currently not used in this new structure.
 // They will be replaced by role-specific pages.
@@ -43,6 +46,10 @@ function App() {
           }
         >
           <Route path="home" element={<EmpleadoHome />} />
+          <Route path="pos" element={<PuntoVenta />} />
+          <Route path="stock" element={<InventarioPage />} />
+          <Route path="control-stock" element={<InventarioPage />} />
+          <Route path="caja" element={<CajaPage />} />
           {/* Add other employee pages here, e.g.: */}
           {/* <Route path="pos" element={<PosPage />} /> */}
         </Route>
@@ -57,6 +64,10 @@ function App() {
           }
         >
           <Route path="home" element={<JefeHome />} />
+          <Route path="pos" element={<PuntoVenta />} />
+          <Route path="stock" element={<InventarioPage />} />
+          <Route path="control-stock" element={<InventarioPage />} />
+          <Route path="caja" element={<CajaPage />} />
           {/* Add other jefe pages here */}
         </Route>
 
