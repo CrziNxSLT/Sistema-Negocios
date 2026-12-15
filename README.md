@@ -85,3 +85,52 @@ Las pruebas de Django cubren, entre otros casos, permisos, inicio de sesión, ve
 - Verifica permisos, migraciones y restauración de respaldos en un entorno de prueba.
 
 La interfaz incluye pantallas iniciales por rol. Algunos módulos de negocio siguen disponibles principalmente mediante la API. No se ha configurado un despliegue automático.
+
+## Herramientas de desarrollo
+
+- TypeScript comprueba los tipos de la lógica de sesión. El resto de React sigue usando JavaScript y JSX y puede migrarse gradualmente.
+- Playwright prueba el inicio de sesión y las rutas por rol en Chromium con una base SQLite aislada.
+- GitHub Actions ejecuta las pruebas de Django con SQLite y MySQL, las comprobaciones de frontend y Playwright en cada solicitud de incorporación.
+- Docker Compose prepara un entorno de desarrollo con Django, React, MySQL y Redis.
+- Sentry es opcional. Define `SENTRY_DSN` para Django y `VITE_SENTRY_DSN` para React si deseas enviar errores a tu proyecto de Sentry. Revisa su política de datos antes de activarlo. El código elimina campos comunes de usuario y solicitud, aunque los mensajes de error también deben revisarse.
+- Celery usa Redis para tareas en segundo plano. Se incluye una tarea manual para consultar productos con stock bajo.
+
+### Verificación ampliada
+
+Con Python 3.12 disponible como `python` y las dependencias de `requirements.txt` instaladas, ejecuta desde `DJANGO_PUERTO_REAL/FRONTEND`
+
+```powershell
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+Playwright inicia Django y Vite en los puertos 8001 y 5174. Crea cuentas ficticias en `.e2e/e2e.sqlite3`, que se excluye de Git. Puedes borrar esa base de pruebas cuando los servidores estén detenidos.
+
+### Desarrollo con Docker
+
+Instala Docker con Compose y, desde la raíz, copia el archivo de ejemplo. Cambia todas las claves de ejemplo antes de iniciar.
+
+```powershell
+Copy-Item .env.docker.example .env.docker
+docker compose --env-file .env.docker up --build
+```
+
+Abre `http://localhost:5173`. Para crear un administrador, ejecuta `docker compose --env-file .env.docker exec backend python manage.py createsuperuser`. Para detener los servicios, usa `docker compose --env-file .env.docker down`. El volumen de MySQL conserva sus datos.
+
+Este entorno usa servidores de desarrollo y está pensado para tu equipo local. Si cambias dependencias del frontend, reconstruye la imagen y actualiza el volumen de módulos según corresponda.
+
+### Tareas en segundo plano
+
+Para iniciar también el trabajador, agrega `--profile jobs` al comando `up`. Luego puedes encolar una revisión desde otra terminal.
+
+```powershell
+docker compose --env-file .env.docker --profile jobs up --build
+docker compose --env-file .env.docker exec backend python manage.py revisar_stock
+```
+
+La tarea devuelve identificadores y cantidades de los productos que alcanzaron su umbral. No está programada periódicamente. Para usarla sin Docker, configura las URL de Redis en `.env` e inicia `celery -A DJANGO_PUERTO_REAL worker --loglevel=INFO` desde el directorio del backend.
