@@ -3,6 +3,7 @@ from rest_framework.decorators import api_view, permission_classes
 from autenticacion.permissions import IsManager
 from .reports import generate_financial_report, generate_product_and_sales_trends_report, generate_expense_breakdown_report
 from datetime import datetime, timedelta
+from django.utils import timezone
 
 @api_view(['GET'])
 @permission_classes([IsManager])
@@ -17,9 +18,11 @@ def financial_report_view(request):
     end_date_str = request.GET.get('end_date')
 
     try:
-        start_date = datetime.strptime(start_date_str, '%Y-%m-%d')
-        end_date = datetime.strptime(end_date_str, '%Y-%m-%d') + timedelta(days=1)  # Incluir el día final
-    except (ValueError, TypeError):
+        start_date = timezone.make_aware(datetime.strptime(start_date_str, '%Y-%m-%d'))
+        end_date = timezone.make_aware(datetime.strptime(end_date_str, '%Y-%m-%d')) + timedelta(days=1)
+        if start_date >= end_date:
+            raise ValueError
+    except (ValueError, TypeError, OverflowError):
         return JsonResponse({'error': 'Fechas inválidas. Usa el formato YYYY-MM-DD.'}, status=400)
 
     report_data = generate_financial_report(start_date, end_date)
@@ -38,11 +41,10 @@ def product_sales_trends_report_view(request):
         months = int(months_str)
         if months <= 0:
             raise ValueError
-    except ValueError:
+        end_date = timezone.now()
+        start_date = end_date - timedelta(days=30 * months)
+    except (ValueError, OverflowError):
         return JsonResponse({'error': 'El parámetro months debe ser un entero positivo.'}, status=400)
-
-    end_date = datetime.now()
-    start_date = end_date - timedelta(days=30 * months)
 
     report_data = generate_product_and_sales_trends_report(start_date, end_date)
     return JsonResponse(report_data)
@@ -60,9 +62,11 @@ def expense_breakdown_report_view(request):
     end_date_str = request.GET.get('end_date')
 
     try:
-        start_date = datetime.strptime(start_date_str, '%Y-%m-%d')
-        end_date = datetime.strptime(end_date_str, '%Y-%m-%d') + timedelta(days=1)  # Incluir el día final
-    except (ValueError, TypeError):
+        start_date = timezone.make_aware(datetime.strptime(start_date_str, '%Y-%m-%d'))
+        end_date = timezone.make_aware(datetime.strptime(end_date_str, '%Y-%m-%d')) + timedelta(days=1)
+        if start_date >= end_date:
+            raise ValueError
+    except (ValueError, TypeError, OverflowError):
         return JsonResponse({'error': 'Fechas inválidas. Usa el formato YYYY-MM-DD.'}, status=400)
 
     report_data = generate_expense_breakdown_report(start_date, end_date)

@@ -8,8 +8,7 @@ import {
     faBookOpen, 
     faUsers, 
     faTruckField, 
-    faMoneyBillWave,
-    faHome
+    faMoneyBillWave
 } from '@fortawesome/free-solid-svg-icons';
 import { initFlowbite } from 'flowbite';
 

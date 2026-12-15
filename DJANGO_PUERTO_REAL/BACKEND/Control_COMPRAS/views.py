@@ -47,7 +47,9 @@ class CompraViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def update(self, request, *args, **kwargs):
         instance = self.get_object()
-        
+        serializer = self.get_serializer(instance, data=request.data, partial=kwargs.pop('partial', False))
+        serializer.is_valid(raise_exception=True)
+
         # Comprueba si solo se está cambiando el estado
         data_keys = list(request.data.keys())
         is_status_change_only = 'estado_compra' in data_keys and len(data_keys) == 1
@@ -62,14 +64,14 @@ class CompraViewSet(viewsets.ModelViewSet):
                 )
 
         # Lógica de movimiento de stock para cuando una compra se marca como "RECIBIDA"
-        nuevo_estado_id = request.data.get('estado_compra')
+        nuevo_estado = serializer.validated_data.get('estado_compra')
         
         try:
             estado_recibida = Estados.objects.get(nombre_estado='RECIBIDA')
         except Estados.DoesNotExist:
             return Response({"error": "Estado 'RECIBIDA' no encontrado."}, status=status.HTTP_400_BAD_REQUEST)
 
-        if nuevo_estado_id and int(nuevo_estado_id) == estado_recibida.id_estado and instance.estado_compra != estado_recibida:
+        if nuevo_estado == estado_recibida and instance.estado_compra != estado_recibida:
             try:
                 tipo_movimiento = Tipos_Movimientos.objects.get(nombre_movimiento='COMPRA A PROVEEDOR')
                 
@@ -118,7 +120,8 @@ class CompraViewSet(viewsets.ModelViewSet):
                 transaction.set_rollback(True)
                 return Response({"error": f"Error al actualizar el stock: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-        return super().update(request, *args, **kwargs)
+        self.perform_update(serializer)
+        return Response(serializer.data)
 
     @action(detail=True, methods=['get'])
     def generate_pdf(self, request, pk=None):
