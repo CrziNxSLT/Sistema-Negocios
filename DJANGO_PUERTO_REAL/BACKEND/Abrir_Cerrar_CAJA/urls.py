@@ -1,5 +1,6 @@
 # urls.py
 from django.urls import path
+from .panel_operativo import PanelCajaView
 from .views import panel_caja, retiro_medio_turno, rendir_fondo
 from .views import AbrirCajaAPIView, HistorialCajaListAPIView, RetiroAPIView, RendirFondoAPIView, CerrarCajaAPIView, CajaEstadoAPIView, MovimientoFondoAPIView, MovimientoFondoListAPIView
 
@@ -13,6 +14,7 @@ web_urlpatterns = [
 ]
 
 api_urlpatterns = [
+    path("caja/panel/", PanelCajaView.as_view(), name="api_panel_caja"),
     # API Views
     path("caja/abrir/", AbrirCajaAPIView.as_view(), name="api_abrir_caja"),
     path("caja/estado/", CajaEstadoAPIView.as_view(), name="api_caja_estado"),

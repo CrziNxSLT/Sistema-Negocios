@@ -58,7 +58,7 @@ def _notificar_retiro(monto, motivo, usuario, destino, aprobador=""):
 # ==============================================================================
 
 def abrir_caja_service(monto_inicial: Decimal = None, desc_ajuste: str = '', empleado_actual: Empleados = None):
-    if monto_inicial is None or monto_inicial == Decimal('0.00'):
+    if monto_inicial is None:
         monto_inicial = _saldo_final_de_ayer()
 
     # Validaciones de negocio (reutilizadas de la vista)

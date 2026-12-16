@@ -1,0 +1,77 @@
+name: sistema-negocios-staging
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:?Define DB_NAME}
+      MYSQL_USER: ${DB_USER:?Define DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Define MYSQL_ROOT_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    environment:
+      DJANGO_SETTINGS_MODULE: DJANGO_PUERTO_REAL.staging_settings
+      SECRET_KEY: ${SECRET_KEY:?Define SECRET_KEY}
+      DEBUG: "false"
+      ALLOWED_HOSTS: ${STAGING_DOMAIN:?Define STAGING_DOMAIN}
+      CSRF_TRUSTED_ORIGINS: https://${STAGING_DOMAIN}
+      CORS_ALLOWED_ORIGINS: https://${STAGING_DOMAIN}
+      DB_NAME: ${DB_NAME:?Define DB_NAME}
+      DB_USER: ${DB_USER:?Define DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD}
+      DB_HOST: db
+      DB_PORT: "3306"
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      SENTRY_DSN: ${SENTRY_DSN:-}
+    command: >-
+      sh -c "python manage.py migrate --noinput && python manage.py collectstatic --noinput &&
+      gunicorn DJANGO_PUERTO_REAL.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 60"
+    volumes:
+      - static_data:/app/backend/staticfiles
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/staging-frontend.Dockerfile
+    volumes:
+      - static_data:/srv/static:ro
+    depends_on:
+      - backend
+    restart: unless-stopped
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      STAGING_DOMAIN: ${STAGING_DOMAIN:?Define STAGING_DOMAIN}
+      STAGING_ALLOWED_CIDRS: ${STAGING_ALLOWED_CIDRS:?Define STAGING_ALLOWED_CIDRS}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/staging.Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+    restart: unless-stopped
+volumes:
+  mysql_data:
+  static_data:
+  caddy_data:
+  caddy_config:

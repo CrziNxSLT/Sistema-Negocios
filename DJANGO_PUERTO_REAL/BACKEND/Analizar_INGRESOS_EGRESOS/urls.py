@@ -1,4 +1,5 @@
 from django.urls import path
+from .resumen_operativo import ResumenOperativoView
 from .views import (
     # AnalisisDashboardView,
     financial_report_view,
@@ -9,6 +10,7 @@ from .views import (
 app_name = 'Analizar_INGRESOS_EGRESOS'
 
 urlpatterns = [
+    path('api/report/resumen/', ResumenOperativoView.as_view()),
     # path('', AnalisisDashboardView.as_view(), name='analisis_dashboard'),
     path('api/report/financial/', financial_report_view, name='api_financial_report'),
     path('api/report/product-sales-trends/', product_sales_trends_report_view, name='api_product_sales_trends'),

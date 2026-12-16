@@ -1,4 +1,5 @@
 from django.urls import path, include
+from .clientes_operativos import CatalogoClienteView, ClientesOperativosView, MiPerfilView
 from rest_framework.routers import DefaultRouter
 from .views import (  
     HistorialPuntosViewSet, 
@@ -23,6 +24,10 @@ urlpatterns = [
 
 # URLs para la API
 api_urlpatterns = [
+    path('gestion-clientes/', ClientesOperativosView.as_view()),
+    path('gestion-clientes/<int:pk>/', ClientesOperativosView.as_view()),
+    path('mi-perfil/', MiPerfilView.as_view()),
+    path('catalogo/', CatalogoClienteView.as_view()),
     path('', include(router.urls)),
     path('load_points_qr/', load_points_qr, name='load_points_qr'),
 ]
