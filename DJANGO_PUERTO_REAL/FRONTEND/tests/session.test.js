@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readSession, roleRoute } from '../src/session.js'
+import { logout } from '../src/logout.js'
 
 const storage = (values) => ({ getItem: (key) => values[key] ?? null })
 
@@ -23,4 +24,22 @@ test('rechaza sesiones incompletas o dañadas', () => {
 test('recupera una sesión válida', () => {
   assert.deepEqual(readSession(storage({ authToken: 'x', userData: '{"rol":"EMPLEADO"}' })),
     { token: 'x', user: { rol: 'EMPLEADO' } })
+})
+
+test('revoca el token y limpia la sesión local al salir', async () => {
+  const values = { authToken: 'token-de-prueba', userData: '{"rol":"JEFE"}' }
+  const fakeStorage = {
+    getItem: (key) => values[key] ?? null,
+    removeItem: (key) => { delete values[key] },
+  }
+  let request
+
+  await logout(fakeStorage, async (url, options) => {
+    request = { url, options }
+    return { ok: true }
+  })
+
+  assert.equal(request.url, '/auth/api/logout/')
+  assert.equal(request.options.headers.Authorization, 'Token token-de-prueba')
+  assert.deepEqual(values, {})
 })

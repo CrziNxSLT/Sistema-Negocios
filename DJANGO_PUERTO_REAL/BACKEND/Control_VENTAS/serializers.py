@@ -7,7 +7,7 @@ from HOME.models import (
     Promos_Clientes, Estados, Historial_Puntos, Clientes, Promociones_Descuento
 )
 import math
-from collections import Counter
+from collections import Counter, defaultdict
 from django.utils import timezone
 from Auditoria.services import crear_registro
 
@@ -25,6 +25,7 @@ class DetalleVentaSerializer(serializers.ModelSerializer):
     class Meta:
         model = Detalle_Ventas
         fields = ('producto_det_vent', 'cantidad_det_vent', 'precio_unitario_det_vent')
+        read_only_fields = ('precio_unitario_det_vent',)
 
 class VentaSerializer(serializers.ModelSerializer):
     detalles = DetalleVentaSerializer(many=True)
@@ -44,7 +45,11 @@ class VentaSerializer(serializers.ModelSerializer):
             'detalles',
             'codigo_cupon'
         )
-        read_only_fields = ('fecha_venta', 'total_venta')
+        read_only_fields = (
+            'fecha_venta',
+            'total_venta',
+            'empleado_venta',
+        )
 
     @transaction.atomic
     def create(self, validated_data):
@@ -66,14 +71,35 @@ class VentaSerializer(serializers.ModelSerializer):
             productos[producto.pk] = producto
             cantidades[producto.pk] += detalle_data['cantidad_det_vent']
 
+        lotes_por_producto = defaultdict(list)
+        lotes_bloqueados = list(
+            Stocks.objects.select_for_update()
+            .filter(
+                producto_en_stock_id__in=cantidades,
+                cantidad_actual_stock__gt=0,
+                DELETE_Stock=False,
+                producto_en_stock__DELETE_Prod=False,
+            )
+            .order_by(
+                'producto_en_stock_id',
+                'producto_en_stock__fecha_vencimiento_producto',
+                'lote_stock',
+                'id_stock',
+            )
+        )
+        for lote in lotes_bloqueados:
+            lotes_por_producto[lote.producto_en_stock_id].append(lote)
+
         for producto_id, cantidad_solicitada in cantidades.items():
             producto = productos[producto_id]
-            try:
-                stock = Stocks.objects.select_for_update().get(producto_en_stock=producto)
-                if stock.cantidad_actual_stock < cantidad_solicitada:
-                    raise serializers.ValidationError(f"Stock insuficiente para: {producto.nombre_producto}")
-            except Stocks.DoesNotExist:
-                raise serializers.ValidationError(f"No hay stock para: {producto.nombre_producto}")
+            cantidad_disponible = sum(
+                lote.cantidad_actual_stock
+                for lote in lotes_por_producto[producto_id]
+            )
+            if cantidad_disponible < cantidad_solicitada:
+                raise serializers.ValidationError(
+                    f"Stock insuficiente para: {producto.nombre_producto}"
+                )
 
         total_venta = sum(
             (d.get('precio_unitario_det_vent', d['producto_det_vent'].precio_unitario_venta_producto) * d['cantidad_det_vent'])
@@ -83,7 +109,11 @@ class VentaSerializer(serializers.ModelSerializer):
 
         if promo_aplicada_id:
             try:
-                promo_aplicada_instance = Promos_Clientes.objects.get(id_promo_cli=promo_aplicada_id.id_promo_cli)
+                promo_aplicada_instance = Promos_Clientes.objects.select_for_update().select_related(
+                    'cliente_promo_cli',
+                    'cupon_descuento_promo_cli',
+                    'estado_promo_cli',
+                ).get(id_promo_cli=promo_aplicada_id.id_promo_cli)
             except Promos_Clientes.DoesNotExist:
                 raise serializers.ValidationError("El cupón de cliente especificado no existe.")
 
@@ -99,10 +129,16 @@ class VentaSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(f"El cupón no está disponible (estado: {promo_aplicada_instance.estado_promo_cli.nombre_estado}).")
             
             promo_desc = promo_aplicada_instance.cupon_descuento_promo_cli
+            if promo_desc.fecha_inicio_promo_desc > timezone.localdate():
+                raise serializers.ValidationError("El cupón todavía no está vigente.")
+            if promo_desc.fecha_vencimiento_promo_desc < timezone.localdate():
+                raise serializers.ValidationError("El cupón ha vencido.")
             if promo_desc.descuento_monto_promo_desc > 0:
                 descuento = promo_desc.descuento_monto_promo_desc
             elif promo_desc.descuento_porcentaje_promo_desc > 0:
                 descuento = (total_venta * promo_desc.descuento_porcentaje_promo_desc) / 100
+
+            descuento = min(descuento, total_venta)
             
             validated_data['total_venta'] -= descuento
             validated_data['promo_aplicada'] = promo_aplicada_instance
@@ -115,6 +151,8 @@ class VentaSerializer(serializers.ModelSerializer):
             
             if promo_desc.fecha_vencimiento_promo_desc and promo_desc.fecha_vencimiento_promo_desc < timezone.now().date():
                 raise serializers.ValidationError("El cupón ha vencido.")
+            if promo_desc.fecha_inicio_promo_desc > timezone.localdate():
+                raise serializers.ValidationError("El cupón todavía no está vigente.")
 
             # if promo_desc.puntos_requeridos_promo_desc > 0:
             #     if not cliente or cliente.puntos_actuales < promo_desc.puntos_requeridos_promo_desc:
@@ -145,6 +183,8 @@ class VentaSerializer(serializers.ModelSerializer):
                 descuento = promo_desc.descuento_monto_promo_desc
             elif promo_desc.descuento_porcentaje_promo_desc > 0:
                 descuento = (total_venta * promo_desc.descuento_porcentaje_promo_desc) / 100
+
+            descuento = min(descuento, total_venta)
             
             validated_data['total_venta'] -= descuento
 
@@ -156,8 +196,7 @@ class VentaSerializer(serializers.ModelSerializer):
         venta.save()
 
         for detalle_data in detalles_data:
-            if 'precio_unitario_det_vent' not in detalle_data:
-                detalle_data['precio_unitario_det_vent'] = detalle_data['producto_det_vent'].precio_unitario_venta_producto
+            detalle_data['precio_unitario_det_vent'] = detalle_data['producto_det_vent'].precio_unitario_venta_producto
             Detalle_Ventas.objects.create(venta_det_vent=venta, **detalle_data)
 
         if promo_aplicada_id and promo_aplicada_instance:
@@ -185,19 +224,27 @@ class VentaSerializer(serializers.ModelSerializer):
         except Tipos_Movimientos.DoesNotExist:
             raise serializers.ValidationError("Tipo de movimiento 'VENTA' no encontrado.")
 
-        for detalle in venta.detalles.all():
-            stock = Stocks.objects.get(producto_en_stock=detalle.producto_det_vent)
-            stock_anterior = stock.cantidad_actual_stock
-            stock.cantidad_actual_stock -= detalle.cantidad_det_vent
-            stock.save()
-            Historial_Stock.objects.create(
-                stock_hs=stock, cantidad_hstock=detalle.cantidad_det_vent * -1,
-                stock_anterior_hstock=stock_anterior, stock_nuevo_hstock=stock.cantidad_actual_stock,
-                tipo_movimiento_hs=tipo_movimiento_venta, empleado_hs=venta.empleado_venta,
-                observaciones_hstock=f"Salida por venta ID: {venta.id_venta}"
-            )
+        for producto_id, cantidad_solicitada in cantidades.items():
+            pendiente = cantidad_solicitada
+            for lote in lotes_por_producto[producto_id]:
+                if pendiente <= 0:
+                    break
+                cantidad_descontada = min(lote.cantidad_actual_stock, pendiente)
+                stock_anterior = lote.cantidad_actual_stock
+                lote.cantidad_actual_stock -= cantidad_descontada
+                lote.save(update_fields=['cantidad_actual_stock'])
+                Historial_Stock.objects.create(
+                    cantidad_hstock=str(-cantidad_descontada),
+                    stock_hs=lote,
+                    stock_anterior_hstock=stock_anterior,
+                    stock_nuevo_hstock=lote.cantidad_actual_stock,
+                    tipo_movimiento_hs=tipo_movimiento_venta,
+                    empleado_hs=venta.empleado_venta,
+                    observaciones_hstock=f"Salida por venta ID: {venta.id_venta}",
+                )
+                pendiente -= cantidad_descontada
 
-        caja = venta.caja_venta
+        caja = Cajas.objects.select_for_update().get(pk=venta.caja_venta_id)
         saldo_anterior_caja = caja.monto_teorico_caja
         monto_ingreso = venta.total_venta
         caja.monto_teorico_caja += monto_ingreso

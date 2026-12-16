@@ -42,7 +42,9 @@ const AuthPage = () => {
                 }));
                 navigate('/home');
             } else {
-                setLoginError('Nombre de usuario o contraseña incorrectos.');
+                setLoginError(response.status === 429
+                    ? 'Demasiados intentos. Espera un minuto antes de volver a intentar.'
+                    : 'Nombre de usuario o contraseña incorrectos.');
             }
         } catch {
             setLoginError('No se pudo conectar con el servidor. Inténtalo más tarde.');

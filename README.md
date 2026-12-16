@@ -46,9 +46,9 @@ npm run dev
 
 Abre la dirección que indique Vite. El servidor de desarrollo redirige `/api` y `/auth` a Django en el puerto 8000. El administrador de Django está disponible en `http://127.0.0.1:8000/admin/`.
 
-Los usuarios nuevos reciben un perfil CLIENTE. Para operar como JEFE o EMPLEADO, un administrador debe asignar el rol correspondiente y crear el registro de empleado asociado cuando el flujo lo requiera. Los módulos también esperan datos de referencia, como estados y tipos de eventos y movimientos. Revisa los nombres usados por los servicios antes de cargar datos de prueba. Las migraciones crean las tablas, pero no cargan un catálogo completo.
+Los usuarios nuevos reciben un perfil CLIENTE. Para operar como JEFE o EMPLEADO, un administrador debe asignar el rol correspondiente y crear el registro de empleado asociado cuando el flujo lo requiera. Después de migrar, ejecuta `python manage.py cargar_referencias` y `python manage.py preparar_pos` desde `BACKEND` para cargar de forma repetible los estados, movimientos y eventos base. Los productos y usuarios de negocio se cargan aparte.
 
-El inicio de sesión utiliza `POST /auth/api/login/` y devuelve un token. La API recibe el encabezado `Authorization: Token <token>`. No compartas tokens ni contraseñas. El registro público de usuarios todavía no está implementado en la interfaz.
+El inicio de sesión utiliza `POST /auth/api/login/` y devuelve un token. La API recibe el encabezado `Authorization: Token <token>`. El inicio está limitado a 10 intentos por minuto y la ruta heredada comparte el límite. Cerrar sesión con `POST /auth/api/logout/` revoca el token presentado. No compartas tokens ni contraseñas. El registro público de usuarios todavía no está implementado en la interfaz.
 
 ## Verificación
 
@@ -139,7 +139,7 @@ La tarea devuelve identificadores y cantidades de los productos que alcanzaron s
 
 Los roles EMPLEADO y JEFE con un registro de empleado activo pueden abrir el punto de venta desde su menú. Se requiere una caja abierta para ese empleado y un cliente registrado. El flujo actual registra cobros en efectivo, calcula el vuelto y actualiza stock, caja y auditoría. El servidor calcula el precio y reconoce reintentos de una misma operación.
 
-La versión inicial admite productos con un único registro de stock. Los pagos electrónicos, descuentos y productos con varios lotes requieren ampliaciones. Si se interrumpe la conexión durante el cobro, vuelve a la misma pestaña y consulta la operación pendiente antes de iniciar otra.
+El punto de venta admite productos con varios lotes y descuenta primero los que vencen antes. Los pagos electrónicos y descuentos requieren ampliaciones. Si se interrumpe la conexión durante el cobro, vuelve a la misma pestaña y consulta la operación pendiente antes de iniciar otra.
 
 Para preparar las referencias en una base existente, revisa los nombres de estados y ejecuta desde `BACKEND` el comando `python manage.py preparar_pos`. Aplica antes las migraciones con `python manage.py migrate`.
 
@@ -161,7 +161,7 @@ La cuenta `demo_jefe` permite probar ajustes. La preparación de referencias med
 
 ## Compras, clientes y reportes
 
-El menú de jefe permite gestionar proveedores, crear órdenes pendientes y registrar su recepción. La recepción actualiza el stock y su historial una sola vez. Los productos con varios lotes requieren una recepción por lote que aún no está disponible. Los pagos de compras se gestionan por separado.
+El menú de jefe permite gestionar proveedores, crear órdenes pendientes y registrar su recepción. Cada recepción crea un lote trazable y registra su historial una sola vez, incluso si el producto ya tiene varios lotes. Los pagos de compras se gestionan por separado.
 
 Los jefes pueden crear y editar datos de clientes. Los empleados pueden buscarlos y cada cliente puede consultar su perfil y sus puntos. El reporte por período muestra ventas completadas, compras recibidas y productos destacados. Las compras se agrupan por fecha de creación de la orden.
 

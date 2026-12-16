@@ -53,6 +53,7 @@ class AccessTests(APITestCase):
         customer = Clientes.objects.create(user_cliente=customer_user, dni_cliente='2', telefono_cliente='2')
         kind = Tipos_Estados.objects.create(nombre_tipo_estado='Prueba')
         active = Estados.objects.create(nombre_estado='ACTIVA', tipo_estado=kind)
+        completed = Estados.objects.create(nombre_estado='COMPLETADA', tipo_estado=kind)
         cancelled = Estados.objects.create(nombre_estado='ANULADA', tipo_estado=kind)
         opened = Estados.objects.create(nombre_estado='ABIERTO', tipo_estado=kind)
         category = Categorias_Productos.objects.create(nombre_categoria='Prueba')
@@ -67,7 +68,7 @@ class AccessTests(APITestCase):
         self.authorize(token)
         response = self.client.post('/api/ventas/ventas/', {
             'cliente_venta': customer.pk, 'empleado_venta': employee.pk, 'caja_venta': cash.pk,
-            'estado_venta': active.pk, 'detalles': [{'producto_det_vent': product.pk,
+            'estado_venta': completed.pk, 'detalles': [{'producto_det_vent': product.pk,
             'cantidad_det_vent': 2, 'precio_unitario_det_vent': '30.00'}]}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         stock.refresh_from_db()
@@ -80,7 +81,7 @@ class AccessTests(APITestCase):
         self.assertEqual(stock.cantidad_actual_stock, 5)
         duplicate = self.client.post('/api/ventas/ventas/', {
             'cliente_venta': customer.pk, 'empleado_venta': employee.pk, 'caja_venta': cash.pk,
-            'estado_venta': active.pk, 'detalles': [
+            'estado_venta': completed.pk, 'detalles': [
                 {'producto_det_vent': product.pk, 'cantidad_det_vent': 3, 'precio_unitario_det_vent': '30.00'},
                 {'producto_det_vent': product.pk, 'cantidad_det_vent': 3, 'precio_unitario_det_vent': '30.00'},
             ]}, format='json')

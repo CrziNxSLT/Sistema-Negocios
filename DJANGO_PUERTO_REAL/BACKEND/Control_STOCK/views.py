@@ -171,12 +171,20 @@ class StockDecrementAPIView(APIView):
         with transaction.atomic():
             # Encontrar la entrada de stock de la cual decrementar (ej., lote más antiguo primero, o lote específico)
             # Para simplificar, decrementaremos de cualquier stock disponible, priorizando los no vencidos
-            available_stock_entries = Stocks.objects.filter(
+            available_stock_entries = list(Stocks.objects.select_for_update().filter(
                 producto_en_stock=product,
-                cantidad_actual_stock__gt=0
-            ).order_by('producto_en_stock__fecha_vencimiento_producto') # Priorizar lotes/stock más antiguos
+                cantidad_actual_stock__gt=0,
+                DELETE_Stock=False,
+                producto_en_stock__DELETE_Prod=False,
+            ).order_by(
+                'producto_en_stock__fecha_vencimiento_producto',
+                'lote_stock',
+                'id_stock',
+            ))
 
-            total_available_quantity = available_stock_entries.aggregate(Sum('cantidad_actual_stock'))['cantidad_actual_stock__sum'] or 0
+            total_available_quantity = sum(
+                stock.cantidad_actual_stock for stock in available_stock_entries
+            )
 
             if total_available_quantity < quantity_to_decrement:
                 return Response({"detail": "Stock insuficiente."},

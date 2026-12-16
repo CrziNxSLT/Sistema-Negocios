@@ -7,8 +7,8 @@ charset-normalizer==3.4.2
 cryptography==45.0.5
 cssselect2==0.8.0
 distlib==0.3.9
-Django==5.2.1
-djangorestframework
+Django==5.2.20
+djangorestframework==3.18.3
 python-dotenv
 filelock==3.17.0
 html5lib==1.1

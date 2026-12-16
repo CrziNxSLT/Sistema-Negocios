@@ -1,6 +1,7 @@
 """Punto de venta en efectivo para usuarios operativos."""
 import hashlib
 import json
+from collections import defaultdict
 from decimal import Decimal
 from django.db import transaction
 from django.db.models import Count, Q, Sum
@@ -59,11 +60,17 @@ def caja_abierta(empleado, lock=False):
 
 
 def catalogo():
+    stock_activo = Q(
+        stocks__DELETE_Stock=False,
+        stocks__cantidad_actual_stock__gt=0,
+    )
     return (Productos.objects.filter(DELETE_Prod=False)
         .filter(Q(fecha_vencimiento_producto__isnull=True) | Q(fecha_vencimiento_producto__gt=timezone.now()))
-        .annotate(lotes=Count('stocks'),
-                  disponible=Sum('stocks__cantidad_actual_stock', filter=Q(stocks__DELETE_Stock=False)))
-        .filter(lotes=1, disponible__gt=0, precio_unitario_venta_producto__gt=0))
+        .annotate(
+            lotes=Count('stocks', filter=stock_activo),
+            disponible=Sum('stocks__cantidad_actual_stock', filter=stock_activo),
+        )
+        .filter(lotes__gt=0, disponible__gt=0, precio_unitario_venta_producto__gt=0))
 
 
 class OperacionPOSView(APIView):
@@ -93,7 +100,7 @@ class OperacionPOSView(APIView):
             return Response({'id_venta': operacion.venta_id, 'total': str(operacion.venta.total_venta),
                              'vuelto': str(operacion.venta.vuelto_entregado)}, status=status.HTTP_200_OK)
 
-        caja = caja_abierta(empleado, lock=True)
+        caja_id = caja_abierta(empleado).pk
         cliente = Clientes.objects.filter(pk=data['cliente'], DELETE_Cli=False, user_cliente__is_active=True).first()
         if not cliente:
             raise serializers.ValidationError({'cliente': 'Cliente no disponible.'})
@@ -103,10 +110,28 @@ class OperacionPOSView(APIView):
         cantidades = {item['producto']: item['cantidad'] for item in data['items']}
         disponibles = set(catalogo().filter(pk__in=ids).values_list('pk', flat=True))
         if disponibles != set(ids):
-            raise serializers.ValidationError({'items': 'Hay productos no disponibles o con varios lotes.'})
-        stocks = list(Stocks.objects.select_for_update().filter(producto_en_stock_id__in=ids).order_by('producto_en_stock_id'))
-        if len(stocks) != len(ids) or any(
-            s.DELETE_Stock or s.cantidad_actual_stock < cantidades[s.producto_en_stock_id] for s in stocks
+            raise serializers.ValidationError({'items': 'Hay productos no disponibles.'})
+        stocks = list(
+            Stocks.objects.select_for_update()
+            .filter(
+                producto_en_stock_id__in=ids,
+                producto_en_stock__DELETE_Prod=False,
+                cantidad_actual_stock__gt=0,
+                DELETE_Stock=False,
+            )
+            .order_by(
+                'producto_en_stock_id',
+                'producto_en_stock__fecha_vencimiento_producto',
+                'lote_stock',
+                'id_stock',
+            )
+        )
+        lotes_por_producto = defaultdict(list)
+        for stock in stocks:
+            lotes_por_producto[stock.producto_en_stock_id].append(stock)
+        if any(
+            sum(lote.cantidad_actual_stock for lote in lotes_por_producto[producto_id]) < cantidad
+            for producto_id, cantidad in cantidades.items()
         ):
             raise serializers.ValidationError({'items': 'Stock insuficiente.'})
         total = sum((productos[pk].precio_unitario_venta_producto * cantidades[pk] for pk in ids), Decimal('0.00'))
@@ -116,6 +141,9 @@ class OperacionPOSView(APIView):
             raise serializers.ValidationError({'total_esperado': 'Cambió el precio. Actualiza el carrito antes de cobrar.'})
         if data['efectivo'] < total:
             raise serializers.ValidationError({'efectivo': 'El efectivo es insuficiente.'})
+        caja = caja_abierta(empleado, lock=True)
+        if caja.pk != caja_id:
+            raise serializers.ValidationError({'detail': 'La caja abierta cambió. Actualiza el punto de venta.'})
         estado = Estados.objects.filter(nombre_estado='COMPLETADA', DELETE_Est=False).first()
         metodo = Metodos_Pago.objects.filter(nombre_metodo='EFECTIVO', DELETE_Met=False).first()
         if not estado or not metodo or not Tipos_Movimientos.objects.filter(nombre_movimiento='VENTA').exists():
@@ -130,7 +158,7 @@ class OperacionPOSView(APIView):
         }, context={'request': request})
         serializer.is_valid(raise_exception=True)
         vuelto = data['efectivo'] - total
-        venta = serializer.save(vuelto_entregado=vuelto)
+        venta = serializer.save(empleado_venta=empleado, vuelto_entregado=vuelto)
         Venta_MetodoPago.objects.create(venta_vent_metpag=venta, metodopago_vent_metpag=metodo)
         operacion.venta = venta
         operacion.save(update_fields=['venta'])

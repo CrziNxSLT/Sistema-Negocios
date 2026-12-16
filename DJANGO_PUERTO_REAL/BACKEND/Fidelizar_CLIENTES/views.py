@@ -81,25 +81,28 @@ class PromosClientesViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def canjear(self, request, pk=None):
-        promo_cliente = self.get_object()
-        cliente = promo_cliente.cliente_promo_cli
-
-        if promo_cliente.estado_promo_cli.id_estado != 16: # 16: DISPONIBLE
-            return Response({"error": "El cupón no está disponible para canje."}, status=status.HTTP_400_BAD_REQUEST)
-        
-        puntos_requeridos = promo_cliente.cupon_descuento_promo_cli.puntos_requeridos_promo_desc
-        puntos_actuales = get_puntos_cliente(cliente)
-
-        if puntos_actuales < puntos_requeridos:
-            return Response({"error": "Puntos insuficientes para canjear este cupón."}, status=status.HTTP_400_BAD_REQUEST)
-        
-        if promo_cliente.cupon_descuento_promo_cli.fecha_vencimiento_promo_desc and \
-           promo_cliente.cupon_descuento_promo_cli.fecha_vencimiento_promo_desc < timezone.now().date():
-            return Response({"error": "El cupón ha vencido."}, status=status.HTTP_400_BAD_REQUEST)
-
         with transaction.atomic():
+            promo_cliente = self.get_object()
+            promo_cliente = Promos_Clientes.objects.select_for_update().select_related(
+                'cliente_promo_cli', 'cupon_descuento_promo_cli', 'estado_promo_cli'
+            ).get(pk=promo_cliente.pk)
+            cliente = Clientes.objects.select_for_update().get(
+                pk=promo_cliente.cliente_promo_cli_id
+            )
+
+            if promo_cliente.estado_promo_cli.nombre_estado != 'DISPONIBLE':
+                return Response({"error": "El cupón no está disponible para canje."}, status=status.HTTP_400_BAD_REQUEST)
+
+            puntos_requeridos = promo_cliente.cupon_descuento_promo_cli.puntos_requeridos_promo_desc
+            puntos_actuales = get_puntos_cliente(cliente)
+            if puntos_actuales < puntos_requeridos:
+                return Response({"error": "Puntos insuficientes para canjear este cupón."}, status=status.HTTP_400_BAD_REQUEST)
+
+            fecha_vencimiento = promo_cliente.cupon_descuento_promo_cli.fecha_vencimiento_promo_desc
+            if fecha_vencimiento and fecha_vencimiento < timezone.localdate():
+                return Response({"error": "El cupón ha vencido."}, status=status.HTTP_400_BAD_REQUEST)
+
             tipo_movimiento_canje = Tipos_Movimientos.objects.get(nombre_movimiento='CANJE_CUPON')
-            
             transaccion = Transacciones_Puntos.objects.create(
                 cliente_trans_puntos=cliente,
                 puntos_transaccion=puntos_requeridos * -1,
@@ -115,7 +118,7 @@ class PromosClientesViewSet(viewsets.ModelViewSet):
                 tipo_mov_hist_puntos=tipo_movimiento_canje
             )
 
-            estado_canjeado = Estados.objects.get(id_estado=17) # 17: CANJEADO
+            estado_canjeado = Estados.objects.get(nombre_estado='CANJEADO')
             promo_cliente.estado_promo_cli = estado_canjeado
             promo_cliente.save()
         
@@ -187,6 +190,7 @@ class ClientesViewSet(viewsets.ModelViewSet):
         motivo = serializer.validated_data['motivo']
 
         with transaction.atomic():
+            cliente = Clientes.objects.select_for_update().get(pk=cliente.pk)
             puntos_anteriores = get_puntos_cliente(cliente)
             nuevo_saldo = puntos_anteriores + cantidad
 
@@ -233,35 +237,35 @@ def load_points_qr(request):
     try:
         data = signing.loads(token, max_age=300)
         venta_id = data.get('venta_id')
-    except (signing.SignatureExpired, signing.BadSignature):
+    except (signing.SignatureExpired, signing.BadSignature, AttributeError, TypeError):
         return Response({"error": "QR inválido o expirado."}, status=status.HTTP_400_BAD_REQUEST)
-    
-    try:
-        venta = Ventas.objects.get(id_venta=venta_id)
-    except Ventas.DoesNotExist:
-        return Response({"error": "Venta no encontrada."}, status=status.HTTP_404_NOT_FOUND)
-
-    if not has_role(request.user, {'JEFE', 'Gerente de Tienda', 'EMPLEADO'}) and (
-        not venta.cliente_venta or venta.cliente_venta.user_cliente_id != request.user.pk
-    ):
-        return Response({'error': 'Acceso denegado.'}, status=status.HTTP_403_FORBIDDEN)
-
-    if venta.estado_venta.nombre_estado == 'ANULADA':
-        return Response({"error": "La venta ha sido anulada."}, status=status.HTTP_400_BAD_REQUEST)
-    
-    if venta.puntos_cargados_qr:
-        return Response({"error": "Los puntos de esta venta ya han sido cargados."}, status=status.HTTP_400_BAD_REQUEST)
-
-    cliente = venta.cliente_venta
-    if not cliente:
-        return Response({"error": "La venta no está asociada a un cliente."}, status=status.HTTP_400_BAD_REQUEST)
-
-    puntos_ganados = math.floor(venta.total_venta / settings.PESOS_POR_PUNTO)
-
-    if puntos_ganados <= 0:
-        return Response({"error": "Esta venta no genera puntos."}, status=status.HTTP_400_BAD_REQUEST)
-
     with transaction.atomic():
+        try:
+            venta = Ventas.objects.select_for_update().select_related(
+                'cliente_venta', 'estado_venta'
+            ).get(id_venta=venta_id)
+        except (Ventas.DoesNotExist, ValueError, TypeError):
+            return Response({"error": "Venta no encontrada."}, status=status.HTTP_404_NOT_FOUND)
+
+        if not has_role(request.user, {'JEFE', 'Gerente de Tienda', 'EMPLEADO'}) and (
+            not venta.cliente_venta or venta.cliente_venta.user_cliente_id != request.user.pk
+        ):
+            return Response({'error': 'Acceso denegado.'}, status=status.HTTP_403_FORBIDDEN)
+
+        if venta.estado_venta.nombre_estado == 'ANULADA':
+            return Response({"error": "La venta ha sido anulada."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if venta.puntos_cargados_qr:
+            return Response({"error": "Los puntos de esta venta ya han sido cargados."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not venta.cliente_venta:
+            return Response({"error": "La venta no está asociada a un cliente."}, status=status.HTTP_400_BAD_REQUEST)
+
+        cliente = Clientes.objects.select_for_update().get(pk=venta.cliente_venta_id)
+        puntos_ganados = math.floor(venta.total_venta / settings.PESOS_POR_PUNTO)
+        if puntos_ganados <= 0:
+            return Response({"error": "Esta venta no genera puntos."}, status=status.HTTP_400_BAD_REQUEST)
+
         puntos_anteriores = get_puntos_cliente(cliente)
         
         tipo_movimiento_ganados = Tipos_Movimientos.objects.get(nombre_movimiento='ACUMULACION_COMPRA')

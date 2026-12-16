@@ -14,7 +14,8 @@ from django.views.generic import TemplateView
 from django.contrib.auth.decorators import login_required
 from django.utils.decorators import method_decorator
 
-from HOME.models import Compras, Proveedores, Stocks, Historial_Stock, Tipos_Movimientos, Estados
+from django.db.models import Max
+from HOME.models import Compras, Proveedores, Productos, Stocks, Historial_Stock, Tipos_Movimientos, Estados
 from .serializers import CompraSerializer, ProveedorSerializer
 from Auditoria.services import crear_registro
 
@@ -47,6 +48,9 @@ class CompraViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def update(self, request, *args, **kwargs):
         instance = self.get_object()
+        instance = Compras.objects.select_for_update().select_related(
+            'estado_compra', 'proveedor_compra'
+        ).get(pk=instance.pk)
         serializer = self.get_serializer(instance, data=request.data, partial=kwargs.pop('partial', False))
         serializer.is_valid(raise_exception=True)
 
@@ -63,15 +67,34 @@ class CompraViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_403_FORBIDDEN
                 )
 
-        # Lógica de movimiento de stock para cuando una compra se marca como "RECIBIDA"
-        nuevo_estado = serializer.validated_data.get('estado_compra')
+        nuevo_estado = serializer.validated_data.get('estado_compra', instance.estado_compra)
         
         try:
             estado_recibida = Estados.objects.get(nombre_estado='RECIBIDA')
         except Estados.DoesNotExist:
             return Response({"error": "Estado 'RECIBIDA' no encontrado."}, status=status.HTTP_400_BAD_REQUEST)
 
-        if nuevo_estado == estado_recibida and instance.estado_compra != estado_recibida:
+        ya_recibida = instance.estado_compra == estado_recibida
+        if ya_recibida and nuevo_estado != estado_recibida:
+            return Response(
+                {"error": "No se puede volver una compra recibida a pendiente sin revertir su inventario."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        if ya_recibida and any(key != 'estado_compra' for key in request.data.keys()):
+            return Response(
+                {"error": "Una compra recibida no permite editar proveedor, detalles ni pagos."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        recibe_compra = nuevo_estado == estado_recibida and not ya_recibida
+        if recibe_compra and set(request.data.keys()) != {'estado_compra'}:
+            return Response(
+                {"error": "Guarda los cambios de la compra pendiente antes de marcarla como recibida."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if recibe_compra:
             try:
                 tipo_movimiento = Tipos_Movimientos.objects.get(nombre_movimiento='COMPRA A PROVEEDOR')
                 
@@ -81,25 +104,37 @@ class CompraViewSet(viewsets.ModelViewSet):
                 else:
                     return Response({"error": "Solo los empleados pueden realizar esta acción."}, status=status.HTTP_403_FORBIDDEN)
 
-                for detalle in instance.detalles.all():
-                    stock, created = Stocks.objects.get_or_create(
-                        producto_en_stock=detalle.producto_dt_comp,
-                        defaults={
-                            'cantidad_actual_stock': 0, 
-                            'lote_stock': 0, 
-                            'observaciones_stock': 'Registro de stock inicial creado automaticamente'
-                        }
+                # Guardar el estado recibido y registrar el stock dentro de la misma transacción.
+                self.perform_update(serializer)
+
+                cantidades_por_producto = {}
+                for detalle in instance.detalles.select_related('producto_dt_comp').all():
+                    cantidades_por_producto[detalle.producto_dt_comp_id] = (
+                        cantidades_por_producto.get(detalle.producto_dt_comp_id, 0)
+                        + detalle.cant_det_comp
                     )
-                    
-                    stock_anterior = stock.cantidad_actual_stock
-                    stock.cantidad_actual_stock += detalle.cant_det_comp
-                    stock.save()
+
+                for producto_id, cantidad in sorted(cantidades_por_producto.items()):
+                    producto = Productos.objects.select_for_update().get(pk=producto_id)
+                    ultimo_lote = Stocks.objects.filter(
+                        producto_en_stock=producto
+                    ).aggregate(ultimo=Max('lote_stock'))['ultimo']
+                    numero_lote = (ultimo_lote if ultimo_lote is not None else 0) + 1
+                    stock = Stocks.objects.create(
+                        producto_en_stock=producto,
+                        cantidad_actual_stock=cantidad,
+                        lote_stock=numero_lote,
+                        observaciones_stock=f"Ingreso por compra #{instance.id_compra}",
+                    )
 
                     Historial_Stock.objects.create(
-                        stock_hs=stock, cantidad_hstock=detalle.cant_det_comp,
-                        stock_anterior_hstock=stock_anterior, stock_nuevo_hstock=stock.cantidad_actual_stock,
-                        tipo_movimiento_hs=tipo_movimiento, empleado_hs=empleado,
-                        observaciones_hstock=f"Entrada por compra ID: {instance.id_compra}"
+                        stock_hs=stock,
+                        cantidad_hstock=str(cantidad),
+                        stock_anterior_hstock=0,
+                        stock_nuevo_hstock=cantidad,
+                        tipo_movimiento_hs=tipo_movimiento,
+                        empleado_hs=empleado,
+                        observaciones_hstock=f"Entrada por compra ID: {instance.id_compra}",
                     )
                 
                 # --- REGISTRO DE AUDITORÍA ---
@@ -116,11 +151,11 @@ class CompraViewSet(viewsets.ModelViewSet):
 
             except Tipos_Movimientos.DoesNotExist:
                 return Response({"error": "Tipo de movimiento 'COMPRA A PROVEEDOR' no encontrado."}, status=status.HTTP_400_BAD_REQUEST)
-            except Exception as e:
-                transaction.set_rollback(True)
-                return Response({"error": f"Error al actualizar el stock: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            except Exception:
+                raise
 
-        self.perform_update(serializer)
+        else:
+            self.perform_update(serializer)
         return Response(serializer.data)
 
     @action(detail=True, methods=['get'])

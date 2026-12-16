@@ -3,6 +3,7 @@ import hashlib
 import json
 from decimal import Decimal
 from django.db import transaction
+from django.db.models import Max
 from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -164,20 +165,26 @@ class RecibirCompraView(APIView):
         ids = sorted({d.producto_dt_comp_id for d in detalles})
         list(Productos.objects.select_for_update().filter(pk__in=ids).order_by('pk'))
         for d in detalles:
-            stocks = list(Stocks.objects.select_for_update().filter(producto_en_stock_id=d.producto_dt_comp_id,
-                                                                      DELETE_Stock=False).order_by('pk')[:2])
-            if len(stocks) > 1:
-                raise serializers.ValidationError({'detail': 'El producto tiene varios lotes. Requiere recepción por lote.'})
-            stock = stocks[0] if stocks else Stocks.objects.create(producto_en_stock_id=d.producto_dt_comp_id,
-                cantidad_actual_stock=0, lote_stock=1, observaciones_stock='Recepción de compra')
-            anterior = stock.cantidad_actual_stock
-            if anterior + d.cant_det_comp > 2147483647:
+            if d.cant_det_comp > 2147483647:
                 raise serializers.ValidationError({'detail': 'Stock fuera de rango.'})
-            stock.cantidad_actual_stock += d.cant_det_comp
-            stock.save(update_fields=['cantidad_actual_stock'])
-            Historial_Stock.objects.create(stock_hs=stock, empleado_hs=empleado, tipo_movimiento_hs=tipo,
-                cantidad_hstock=str(d.cant_det_comp), stock_anterior_hstock=anterior,
-                stock_nuevo_hstock=stock.cantidad_actual_stock, observaciones_hstock=f'Compra #{compra.pk}')
+            ultimo_lote = Stocks.objects.filter(
+                producto_en_stock_id=d.producto_dt_comp_id
+            ).aggregate(ultimo=Max('lote_stock'))['ultimo']
+            stock = Stocks.objects.create(
+                producto_en_stock_id=d.producto_dt_comp_id,
+                cantidad_actual_stock=d.cant_det_comp,
+                lote_stock=(ultimo_lote if ultimo_lote is not None else 0) + 1,
+                observaciones_stock=f'Recepción de compra #{compra.pk}',
+            )
+            Historial_Stock.objects.create(
+                stock_hs=stock,
+                empleado_hs=empleado,
+                tipo_movimiento_hs=tipo,
+                cantidad_hstock=str(d.cant_det_comp),
+                stock_anterior_hstock=0,
+                stock_nuevo_hstock=d.cant_det_comp,
+                observaciones_hstock=f'Compra #{compra.pk}',
+            )
         compra.estado_compra = recibida
         compra.save(update_fields=['estado_compra'])
         crear_registro(usuario=request.user, accion='COMPRA_RECIBIDA', detalles={'compra_id': compra.pk})

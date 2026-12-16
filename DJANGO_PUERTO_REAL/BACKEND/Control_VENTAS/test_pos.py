@@ -1,7 +1,7 @@
 from uuid import uuid4
 from decimal import Decimal
 from rest_framework.test import APITestCase
-from HOME.models import Clientes, Historial_Stock, Venta_MetodoPago, Ventas
+from HOME.models import Clientes, Historial_Stock, Stocks, Venta_MetodoPago, Ventas
 from HOME.test_helpers import user_with_role, product_with_stock
 from Control_VENTAS.referencias import preparar_referencias
 from HOME.models import Estados
@@ -52,6 +52,32 @@ class PuntoVentaTests(APITestCase):
         response = self.client.post('/api/ventas/pos/', {**self.data, 'efectivo': '90.00'}, format='json')
         self.assertEqual(response.status_code, 400)
         self.assertEqual(Ventas.objects.count(), 1)
+
+    def test_venta_consumes_multiple_stock_lots_in_expiry_order(self):
+        second_lot = Stocks.objects.create(
+            producto_en_stock=self.producto,
+            cantidad_actual_stock=3,
+            lote_stock=2,
+            observaciones_stock='Segundo lote',
+        )
+        payload = {
+            **self.data,
+            'items': [{'producto': self.producto.pk, 'cantidad': 6}],
+            'efectivo': '200.00',
+            'total_esperado': '180.00',
+        }
+
+        response = self.client.post('/api/ventas/pos/', payload, format='json')
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.stock.refresh_from_db()
+        second_lot.refresh_from_db()
+        self.assertEqual(self.stock.cantidad_actual_stock, 0)
+        self.assertEqual(second_lot.cantidad_actual_stock, 2)
+        self.assertEqual(
+            list(Historial_Stock.objects.order_by('id_historial_stock').values_list('cantidad_hstock', flat=True)),
+            ['-5', '-1'],
+        )
 
     def test_cliente_sin_permiso_y_empleado_sin_caja(self):
         _, _, token = user_with_role('otro', 'EMPLEADO')

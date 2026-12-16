@@ -237,16 +237,13 @@ def hay_stock_bajo() -> bool:
 
 def cxp_vencen_hoy() -> bool:
     from HOME.models import Compras
-    today = timezone.localdate()
-    try:
-        expiring_purchases = Compras.objects.filter(
-            fecha_limite__date=today,
-            estado_compra__nombre_estado="PENDIENTE", # Assuming an 'PENDIENTE' state for purchases
-            DELETE_Comp=False
-        ).exists()
-        return expiring_purchases
-    except Exception:
-        return False
+    inicio_hoy, inicio_manana = _today_bounds()
+    return Compras.objects.filter(
+        fecha_limite__gte=inicio_hoy,
+        fecha_limite__lt=inicio_manana,
+        estado_compra__nombre_estado="PENDIENTE",
+        DELETE_Comp=False,
+    ).exists()
 
 def fondos_pagos_bajo_saldo() -> bool:
     from HOME.models import Fondo_Pagos

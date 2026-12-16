@@ -2,7 +2,7 @@ from uuid import uuid4
 from rest_framework.test import APITestCase
 from django.utils import timezone
 from Control_VENTAS.referencias import preparar_referencias
-from HOME.models import Compras, Estados, Historial_Stock, Proveedores
+from HOME.models import Compras, Estados, Historial_Stock, Proveedores, Stocks
 from HOME.test_helpers import user_with_role, product_with_stock
 
 
@@ -17,6 +17,12 @@ class OperacionesComercialesTests(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f'Token {self.token.key}')
 
     def test_compra_reintento_recepcion_y_reporte(self):
+        Stocks.objects.create(
+            producto_en_stock=self.producto,
+            cantidad_actual_stock=2,
+            lote_stock=2,
+            observaciones_stock='Lote anterior',
+        )
         data = {'clave': str(uuid4()), 'proveedor': self.proveedor.pk,
                 'items': [{'producto': self.producto.pk, 'cantidad': 3, 'precio': '20.00'}]}
         first = self.client.post('/api/compras/operaciones/', data, format='json')
@@ -29,8 +35,11 @@ class OperacionesComercialesTests(APITestCase):
             response = self.client.post(url, {}, format='json')
             self.assertEqual(response.status_code, 200, response.data)
         self.stock.refresh_from_db()
-        self.assertEqual(self.stock.cantidad_actual_stock, 8)
-        self.assertEqual(Historial_Stock.objects.count(), 1)
+        self.assertEqual(self.stock.cantidad_actual_stock, 5)
+        lots = list(Stocks.objects.filter(producto_en_stock=self.producto).order_by('lote_stock'))
+        self.assertEqual([lot.cantidad_actual_stock for lot in lots], [5, 2, 3])
+        self.assertEqual(lots[-1].lote_stock, 3)
+        self.assertEqual(Historial_Stock.objects.filter(stock_hs=lots[-1]).count(), 1)
         hoy = timezone.localdate().isoformat()
         report = self.client.get('/analisis/api/report/resumen/', {'desde': hoy, 'hasta': hoy})
         self.assertEqual(report.status_code, 200, report.data)

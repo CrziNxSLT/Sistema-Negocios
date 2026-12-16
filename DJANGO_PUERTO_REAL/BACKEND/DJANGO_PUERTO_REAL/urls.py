@@ -7,7 +7,7 @@ La lista `urlpatterns` enruta URLs a vistas. Para más información, consulta:
 from django.contrib import admin
 from django.urls import path, include, re_path
 from django.views.generic import TemplateView
-from rest_framework.authtoken.views import obtain_auth_token
+from autenticacion.api_views import CustomAuthToken
 
 # Se importan las listas de URLs de las apps
 from Control_VENTAS.urls import urlpatterns as ventas_web_urls
@@ -37,7 +37,7 @@ urlpatterns = [
     path('caja/', include(caja_web_urls)),
 
     # Rutas de API
-    path('api/token-auth/', obtain_auth_token, name='api_token_auth'), # Para obtener tokens
+    path('api/token-auth/', CustomAuthToken.as_view(), name='api_token_auth'), # Ruta heredada con límites de intentos
     path('api/ventas/', include(ventas_api_urls)),
     path('api/compras/', include(compras_api_urls)),
     path('api/stock/', include(stock_api_urls)),
