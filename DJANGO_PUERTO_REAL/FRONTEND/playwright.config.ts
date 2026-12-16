@@ -8,7 +8,7 @@ mkdirSync(results, { recursive: true })
 export default defineConfig({
   testDir: './e2e',
   use: { baseURL: 'http://127.0.0.1:5174', trace: 'retain-on-failure' },
-  webServer: [
+  webServer: process.env.E2E_EXTERNAL_SERVERS ? undefined : [
     {
       command: 'python manage.py migrate --noinput --settings=DJANGO_PUERTO_REAL.e2e_settings && python manage.py seed_e2e --settings=DJANGO_PUERTO_REAL.e2e_settings && python manage.py runserver 127.0.0.1:8001 --noreload --settings=DJANGO_PUERTO_REAL.e2e_settings',
       cwd: resolve('../BACKEND'),

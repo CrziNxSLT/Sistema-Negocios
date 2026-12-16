@@ -1,6 +1,7 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .views import CompraViewSet, ProveedorViewSet, ProveedorListView
+from .operaciones import ComprasOperativasView, RecibirCompraView, ProveedoresOperativosView, CatalogoCompraView
 
 # Router para la API
 router = DefaultRouter()
@@ -14,5 +15,10 @@ urlpatterns = [
 
 # URLs para la API
 api_urlpatterns = [
+    path('proveedores-operativos/', ProveedoresOperativosView.as_view()),
+    path('proveedores-operativos/<int:pk>/', ProveedoresOperativosView.as_view()),
+    path('catalogo-operativo/', CatalogoCompraView.as_view()),
+    path('operaciones/', ComprasOperativasView.as_view()),
+    path('operaciones/<int:pk>/recibir/', RecibirCompraView.as_view()),
     path('', include(router.urls)),
 ]

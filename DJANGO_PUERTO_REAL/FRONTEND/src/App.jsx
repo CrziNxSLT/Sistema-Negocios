@@ -12,6 +12,12 @@ import ClienteLayout from './components/cliente/ClienteLayout';
 import EmpleadoHome from './pages/empleado/EmpleadoHome';
 import JefeHome from './pages/jefe/JefeHome';
 import ClienteHome from './pages/cliente/ClienteHome';
+import PuntoVenta from './pages/PuntoVenta';
+import InventarioPage from './pages/InventarioPage';
+import CajaPage from './pages/CajaPage';
+import ComprasPage from './pages/ComprasPage';
+import ClientesPage, { BuscarClientesPage, CatalogoClientePage, MiPerfilPage } from './pages/ClientesPage';
+import ReportesPage from './pages/ReportesPage';
 
 // NOTE: The old HomePage and ControlStockPage are currently not used in this new structure.
 // They will be replaced by role-specific pages.
@@ -43,6 +49,11 @@ function App() {
           }
         >
           <Route path="home" element={<EmpleadoHome />} />
+          <Route path="pos" element={<PuntoVenta />} />
+          <Route path="stock" element={<InventarioPage />} />
+          <Route path="control-stock" element={<InventarioPage />} />
+          <Route path="caja" element={<CajaPage />} />
+          <Route path="clientes" element={<BuscarClientesPage />} />
           {/* Add other employee pages here, e.g.: */}
           {/* <Route path="pos" element={<PosPage />} /> */}
         </Route>
@@ -57,6 +68,14 @@ function App() {
           }
         >
           <Route path="home" element={<JefeHome />} />
+          <Route path="pos" element={<PuntoVenta />} />
+          <Route path="stock" element={<InventarioPage />} />
+          <Route path="control-stock" element={<InventarioPage />} />
+          <Route path="caja" element={<CajaPage />} />
+          <Route path="compras" element={<ComprasPage key="compras" />} />
+          <Route path="proveedores" element={<ComprasPage key="proveedores" inicial="proveedores" />} />
+          <Route path="clientes" element={<ClientesPage />} />
+          <Route path="analysis" element={<ReportesPage />} />
           {/* Add other jefe pages here */}
         </Route>
 
@@ -70,6 +89,8 @@ function App() {
           }
         >
           <Route path="home" element={<ClienteHome />} />
+          <Route path="perfil" element={<MiPerfilPage />} />
+          <Route path="stock" element={<CatalogoClientePage />} />
           {/* Add other cliente pages here */}
         </Route>
 

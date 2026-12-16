@@ -43,3 +43,4 @@ seaborn
 django-cors-headers==4.8.0
 celery[redis]==5.7.0
 sentry-sdk[django]==2.78.0
+gunicorn==23.0.0
