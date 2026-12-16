@@ -1,37 +1,11 @@
-import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate } from 'react-router-dom'
+import { readSession } from '../session'
 
-const getUserData = () => {
-    try {
-        const userDataString = localStorage.getItem('userData');
-        return userDataString ? JSON.parse(userDataString) : null;
-    } catch (error) {
-        return null;
-    }
-};
-
-const ProtectedRoute = ({ children, allowedRoles }) => {
-    const token = localStorage.getItem('authToken');
-    const userData = getUserData();
-
-    // --- DEBUGGING --- 
-    console.log("ProtectedRoute Check:");
-    console.log("Token exists:", !!token);
-    console.log("User data:", userData);
-    console.log("Required roles:", allowedRoles);
-    console.log("User role:", userData?.rol);
-    // --- END DEBUGGING ---
-
-    if (!token || !userData) {
-        return <Navigate to="/" />;
-    }
-
-    if (allowedRoles && !allowedRoles.includes(userData.rol)) {
-        console.log("Redirecting because role is not allowed.");
-        return <Navigate to="/home" />;
-    }
-
-    return children;
-};
-
-export default ProtectedRoute;
+export default function ProtectedRoute({ children, allowedRoles }) {
+  const session = readSession(localStorage)
+  if (!session) return <Navigate to="/" replace />
+  if (allowedRoles && !allowedRoles.includes(session.user.rol)) {
+    return <Navigate to="/home" replace />
+  }
+  return children
+}

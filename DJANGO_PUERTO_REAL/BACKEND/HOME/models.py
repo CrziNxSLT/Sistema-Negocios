@@ -289,6 +289,7 @@ class Ventas(models.Model):
     promo_aplicada = models.ForeignKey(Promos_Clientes, on_delete=models.SET_NULL, null=True, blank=True)
     descuento_aplicado = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
     vuelto_entregado = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    puntos_cargados_qr = models.BooleanField(default=False)
     DELETE_Vent = models.BooleanField(default=False)
     def __str__(self):
         return f"Venta #{self.id_venta} - {self.estado_venta.value} - {self.fecha_venta.strftime('%Y-%m-%d %H:%M:%S')} - Total: {self.total_venta}"

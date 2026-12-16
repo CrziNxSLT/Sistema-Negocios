@@ -8,11 +8,12 @@ from HOME.models import (
     Categorias_Productos, Historial_Movimientos_Financieros
 )
 from datetime import datetime, timedelta
+from decimal import Decimal
 import io
 import base64
 
 # Constants for event types
-EVENTO_RETIRO = 'Retiro'
+EVENTOS_RETIRO = ('Retiro', 'RETIRO_EFECTIVO')
 DESTINO_PARA_PAGOS_FONDO = 'PARA_PAGOS_FONDO'
 TIPO_MOVIMIENTO_SALIDA = 'SALIDA'
 
@@ -45,7 +46,7 @@ def generate_expense_breakdown_report(start_date, end_date):
     if not cash_movements_df.empty:
         cash_movements_df['cantidad_movida_hcaja'] = pd.to_numeric(cash_movements_df['cantidad_movida_hcaja'], errors='coerce').fillna(0)
         gastos_operacionales_caja = cash_movements_df[
-            (cash_movements_df['tipo_event_caja__nombre_evento'] == EVENTO_RETIRO) &
+            (cash_movements_df['tipo_event_caja__nombre_evento'].isin(EVENTOS_RETIRO)) &
             (cash_movements_df['destino_movimiento'] != DESTINO_PARA_PAGOS_FONDO)
         ]['cantidad_movida_hcaja'].sum()
 
@@ -108,9 +109,10 @@ def generate_financial_report(start_date, end_date):
     if not cash_movements_df.empty:
         cash_movements_df['cantidad_movida_hcaja'] = pd.to_numeric(cash_movements_df['cantidad_movida_hcaja'], errors='coerce').fillna(0)
         operational_expenses_caja = cash_movements_df[
-            (cash_movements_df['tipo_event_caja__nombre_evento'] == EVENTO_RETIRO) &
+            (cash_movements_df['tipo_event_caja__nombre_evento'].isin(EVENTOS_RETIRO)) &
             (cash_movements_df['destino_movimiento'] != DESTINO_PARA_PAGOS_FONDO)
         ]['cantidad_movida_hcaja'].sum()
+        operational_expenses_caja = Decimal(str(operational_expenses_caja))
 
     # 5. Calcular gastos totales
     total_expenses = total_purchase_expenses + operational_expenses_caja
@@ -173,10 +175,12 @@ def generate_financial_report(start_date, end_date):
     daily_income = sales_df.set_index('fecha_mov_fin')['monto_mov_fin'].resample('D').sum().fillna(0) if not sales_df.empty else pd.Series()
     daily_purchase_expenses = purchases_df.set_index('fecha_mov_fin')['monto_mov_fin'].resample('D').sum().fillna(0) if not purchases_df.empty else pd.Series()
     
-    daily_operational_expenses_caja = cash_movements_df[
-        (cash_movements_df['tipo_event_caja__nombre_evento'] == 'Retiro') &
-        (cash_movements_df['destino_movimiento'] != 'PARA_PAGOS_FONDO')
-    ].set_index('fecha_movimiento_hcaja')['cantidad_movida_hcaja'].resample('D').sum().fillna(0)
+    daily_operational_expenses_caja = pd.Series(dtype=float)
+    if not cash_movements_df.empty:
+        daily_operational_expenses_caja = cash_movements_df[
+            (cash_movements_df['tipo_event_caja__nombre_evento'].isin(EVENTOS_RETIRO)) &
+            (cash_movements_df['destino_movimiento'] != 'PARA_PAGOS_FONDO')
+        ].set_index('fecha_movimiento_hcaja')['cantidad_movida_hcaja'].resample('D').sum().fillna(0)
 
     financial_data = pd.DataFrame({
         'income': daily_income,
@@ -187,13 +191,15 @@ def generate_financial_report(start_date, end_date):
     financial_data['net_income'] = financial_data['income'] - financial_data['total_expenses']
 
     # Trazado de Series de Tiempo
-    fig_time_series, ax_time_series = plt.subplots(figsize=(12, 6))
-    financial_data[['income', 'total_expenses', 'net_income']].plot(ax=ax_time_series)
-    ax_time_series.set_title('Ingresos, Gastos y Neto a lo largo del tiempo')
-    ax_time_series.set_xlabel('Fecha')
-    ax_time_series.set_ylabel('Cantidad')
-    ax_time_series.legend(['Ingresos', 'Gastos Totales', 'Ingreso Neto'])
-    time_series_plot_base64 = plot_to_base64(fig_time_series)
+    time_series_plot_base64 = None
+    if not financial_data.empty:
+        fig_time_series, ax_time_series = plt.subplots(figsize=(12, 6))
+        financial_data[['income', 'total_expenses', 'net_income']].plot(ax=ax_time_series)
+        ax_time_series.set_title('Ingresos, Gastos y Neto a lo largo del tiempo')
+        ax_time_series.set_xlabel('Fecha')
+        ax_time_series.set_ylabel('Cantidad')
+        ax_time_series.legend(['Ingresos', 'Gastos Totales', 'Ingreso Neto'])
+        time_series_plot_base64 = plot_to_base64(fig_time_series)
 
     # 10. Gráficos de Barras (sin cambios)
     top_products_plot_base64 = None

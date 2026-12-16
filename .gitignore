@@ -27,6 +27,11 @@ pyvenv.cfg
 .env
 .env.*
 !.env.example
+!.env.docker.example
 # Dependencias y artefactos
 node_modules/
 dist/
+test-results/
+.e2e/
+playwright-report/
+*.sqlite3

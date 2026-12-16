@@ -1,3 +1,4 @@
+from django.db import transaction
 from rest_framework import serializers
 from HOME.models import ( 
     Compras, Detalle_Compras, Compra_MetodoPago, Productos, Metodos_Pago, 
@@ -17,6 +18,9 @@ class MetodoPagoSerializer(serializers.ModelSerializer):
 
 class DetalleCompraSerializer(serializers.ModelSerializer):
     id_det_comp = serializers.IntegerField(required=False)
+    cant_det_comp = serializers.IntegerField(min_value=1)
+    precio_unidad_det_comp = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=0)
+
     class Meta:
         model = Detalle_Compras
         fields = ('id_det_comp', 'producto_dt_comp', 'cant_det_comp', 'precio_unidad_det_comp')
@@ -30,7 +34,7 @@ class CompraMetodoPagoSerializer(serializers.ModelSerializer):
         fields = ('metodo_pago', 'monto_comp_metpag', 'metodo_pago_comp_metpag')
 
 class CompraSerializer(serializers.ModelSerializer):
-    detalles = DetalleCompraSerializer(many=True)
+    detalles = DetalleCompraSerializer(many=True, allow_empty=False)
     metodos_pago = CompraMetodoPagoSerializer(many=True, required=False)
 
     class Meta:
@@ -47,6 +51,7 @@ class CompraSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ('fecha_compra', 'total_compra')
 
+    @transaction.atomic
     def create(self, validated_data):
         detalles_data = validated_data.pop('detalles')
         metodos_pago_data = validated_data.pop('metodos_pago', [])
@@ -89,11 +94,24 @@ class CompraSerializer(serializers.ModelSerializer):
         return compra
 
     def update(self, instance, validated_data):
-        estado_recibida = Estados.objects.get(nombre_estado='RECIBIDA') # Assuming 'RECIBIDA' is the state name
+        estado_recibida = Estados.objects.get(nombre_estado='RECIBIDA')
         is_recibida_antes = instance.estado_compra == estado_recibida
         
         detalles_data = validated_data.pop('detalles', None)
         metodos_pago_data = validated_data.pop('metodos_pago', None)
+
+        if is_recibida_antes and (
+            detalles_data is not None
+            or metodos_pago_data is not None
+            or any(
+                field != 'estado_compra'
+                for field in validated_data
+            )
+            or validated_data.get('estado_compra', estado_recibida) != estado_recibida
+        ):
+            raise serializers.ValidationError(
+                "Una compra recibida no se puede editar ni volver a pendiente sin revertir antes su inventario."
+            )
 
         # Actualizar campos de Compra
         instance = super().update(instance, validated_data)

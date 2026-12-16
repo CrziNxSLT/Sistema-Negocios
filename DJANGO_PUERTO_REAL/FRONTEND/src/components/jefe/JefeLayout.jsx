@@ -12,6 +12,7 @@ import {
     faHome
 } from '@fortawesome/free-solid-svg-icons';
 import { initFlowbite } from 'flowbite';
+import { logout } from '../../logout';
 
 const getUserData = () => {
     try {
@@ -37,9 +38,8 @@ const JefeLayout = () => {
         setSidebarOpen(!isSidebarOpen);
     };
 
-    const handleLogout = () => {
-        localStorage.removeItem('authToken');
-        localStorage.removeItem('userData');
+    const handleLogout = async () => {
+        await logout();
         navigate('/');
     };
 

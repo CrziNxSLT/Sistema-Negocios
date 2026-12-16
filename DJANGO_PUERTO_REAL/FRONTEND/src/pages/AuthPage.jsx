@@ -15,12 +15,6 @@ const AuthPage = () => {
     const [loginPassword, setLoginPassword] = useState('');
     const [loginError, setLoginError] = useState('');
 
-    const [registerEmail, setRegisterEmail] = useState('');
-    const [registerPassword, setRegisterPassword] = useState('');
-    const [confirmPassword, setConfirmPassword] = useState('');
-    const [firstName, setFirstName] = useState('');
-    const [lastName, setLastName] = useState('');
-
     // --- Lógica de Envío ---
     const handleLoginSubmit = async (e) => {
         e.preventDefault();
@@ -48,22 +42,13 @@ const AuthPage = () => {
                 }));
                 navigate('/home');
             } else {
-                setLoginError('Nombre de usuario o contraseña incorrectos.');
+                setLoginError(response.status === 429
+                    ? 'Demasiados intentos. Espera un minuto antes de volver a intentar.'
+                    : 'Nombre de usuario o contraseña incorrectos.');
             }
-        } catch (error) {
-            console.error('Error de red o del servidor:', error);
+        } catch {
             setLoginError('No se pudo conectar con el servidor. Inténtalo más tarde.');
         }
-    };
-
-    const handleRegisterSubmit = (e) => {
-        e.preventDefault();
-        if (registerPassword !== confirmPassword) {
-            alert("Las contraseñas no coinciden.");
-            return;
-        }
-        console.log('Register Submitted', { email: registerEmail, password: registerPassword, firstName, lastName });
-        setActiveTab('login');
     };
 
     return (
@@ -143,9 +128,9 @@ const AuthPage = () => {
                                 </form>
                             )}
                             {activeTab === 'register' && (
-                                <form className="space-y-4" onSubmit={handleRegisterSubmit}>
-                                    {/* ... registration form ... */}
-                                </form>
+                                <p className="text-sm text-gray-300">
+                                    El registro en línea aún no está disponible. Solicita una cuenta al administrador.
+                                </p>
                             )}
                         </div>
                     </div>

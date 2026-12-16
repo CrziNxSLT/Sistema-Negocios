@@ -13,7 +13,7 @@ def get_audit_logs(request):
         return JsonResponse({'error': 'No tienes permiso para ver estos registros.'}, status=403)
 
     # Obtener registros de auditoría personalizados
-    auditoria_logs = RegistroAuditoria.objects.all().values('usuario__username', 'accion', 'modelo', 'objeto_id', 'fecha_hora', 'cambios')
+    auditoria_logs = RegistroAuditoria.objects.all().values('usuario__username', 'accion', 'fecha_hora', 'detalles')
     
     # Obtener registros de cambios del admin de Django
     admin_logs = LogEntry.objects.all().values('user__username', 'action_flag', 'content_type__model', 'object_id', 'action_time', 'change_message')
