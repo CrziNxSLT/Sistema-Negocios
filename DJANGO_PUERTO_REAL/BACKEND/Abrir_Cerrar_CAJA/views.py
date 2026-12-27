@@ -192,15 +192,10 @@ class HistorialCajaListAPIView(generics.ListAPIView):
             return Historial_Caja.objects.none() # O lanzar una excepción si se prefiere
 
         try:
-            estado_abierto = Estados.objects.get(nombre_estado='ABIERTO')
-            cajas_del_empleado_ids = Historial_Caja.objects.filter(empleado_hc=empleado_actual).values_list('caja_hc_id', flat=True)
-            caja_activa = Cajas.objects.get(id_caja__in=cajas_del_empleado_ids, estado_caja=estado_abierto)
+            caja_activa = services.caja_activa_de(empleado_actual)
             return Historial_Caja.objects.filter(caja_hc=caja_activa).order_by('-fecha_movimiento_hcaja')
-        except Cajas.DoesNotExist:
+        except ValueError:
             return Historial_Caja.objects.none() # No hay caja abierta, no hay historial para mostrar
-        except Estados.DoesNotExist:
-            # Esto debería ser manejado por un error de configuración en el inicio de la app
-            return Historial_Caja.objects.none()
 
 
 class RetiroAPIView(APIView):
@@ -298,15 +293,10 @@ class CajaEstadoAPIView(APIView):
             return Response({'detail': 'Tu usuario no está asociado a un empleado.'}, status=status.HTTP_403_FORBIDDEN)
 
         try:
-            estado_abierto = Estados.objects.get(nombre_estado='ABIERTO')
-            cajas_del_empleado_ids = Historial_Caja.objects.filter(empleado_hc=empleado_actual).values_list('caja_hc_id', flat=True)
-            caja_activa = Cajas.objects.get(id_caja__in=cajas_del_empleado_ids, estado_caja=estado_abierto)
+            caja_activa = services.caja_activa_de(empleado_actual)
             return Response(CajasSerializer(caja_activa).data, status=status.HTTP_200_OK)
-        except Cajas.DoesNotExist:
-            return Response({'detail': 'No hay caja abierta para este empleado.'}, status=status.HTTP_404_NOT_FOUND)
-        except Estados.DoesNotExist:
-            return Response({'detail': "Error de configuración: El estado 'ABIERTO' no existe."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=status.HTTP_404_NOT_FOUND)
 
 
 
@@ -327,26 +317,12 @@ class MovimientoFondoAPIView(APIView):
         except Empleados.DoesNotExist:
             return Response({'detail': 'Tu usuario no está asociado a un empleado.'}, status=status.HTTP_403_FORBIDDEN)
 
-        fondo = Fondo_Pagos.objects.filter(estado_fp__nombre_estado='ACTIVO').first() # Asumiendo un estado ACTIVO para Fondo_Pagos
-        if not fondo:
-            return Response({'detail': 'No existe un Fondo de Pagos activo.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            fondo = services.movimiento_fondo_service(monto, tipo, motivo, empleado_actual)
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
-        with transaction.atomic():
-            if tipo == 'SALIDA':
-                if monto > fondo.saldo_fp:
-                    return Response({'monto': ['Saldo insuficiente en el Fondo de Pagos para este retiro.']}, status=status.HTTP_400_BAD_REQUEST)
-                fondo.saldo_fp -= monto
-            else: # ENTRADA
-                fondo.saldo_fp += monto
-            fondo.save(update_fields=['saldo_fp'])
-
-            Movimiento_Fondo.objects.create(
-                fondo=fondo, tipo_mov_fp=tipo, monto_mov_fp=monto,
-                motivo_mov_fp=motivo,
-                empleado_mov_fp=empleado_actual
-            )
-
-            return Response({'detail': f'Movimiento de ${monto} ({tipo}) en Fondo de Pagos registrado exitosamente.', 'saldo_actual_fondo': fondo.saldo_fp}, status=status.HTTP_200_OK)
+        return Response({'detail': f'Movimiento de ${monto} ({tipo}) en Fondo de Pagos registrado exitosamente.', 'saldo_actual_fondo': fondo.saldo_fp}, status=status.HTTP_200_OK)
 
 
 class MovimientoFondoListAPIView(generics.ListAPIView):
