@@ -9,6 +9,7 @@ import {
     faTruckField, 
     faMoneyBillWave,
     faChartPie,
+    faTags,
     faHome
 } from '@fortawesome/free-solid-svg-icons';
 import { initFlowbite } from 'flowbite';
@@ -80,6 +81,7 @@ const JefeLayout = () => {
                             <li><Link to="/jefe/home" className="flex items-center gap-3 text-gray-300 hover:text-pr-yellow py-2 px-3 rounded-lg hover:bg-pr-dark-gray transition-colors"><FontAwesomeIcon icon={faHome} className="w-5 text-center text-lg" /> Home</Link></li>
                             <li><Link to="/jefe/pos" className="flex items-center gap-3 text-gray-300 hover:text-pr-yellow py-2 px-3 rounded-lg hover:bg-pr-dark-gray transition-colors">Punto de venta</Link></li>
                             <li><Link to="/jefe/compras" className="flex items-center gap-3 text-gray-300 hover:text-pr-yellow py-2 px-3 rounded-lg hover:bg-pr-dark-gray transition-colors">Compras y proveedores</Link></li>
+                            <li><Link to="/jefe/productos" className="flex items-center gap-3 text-gray-300 hover:text-pr-yellow py-2 px-3 rounded-lg hover:bg-pr-dark-gray transition-colors"><FontAwesomeIcon icon={faTags} className="w-5 text-center text-lg" /> Productos</Link></li>
                             <li><Link to="/jefe/control-stock" className="flex items-center gap-3 text-gray-300 hover:text-pr-yellow py-2 px-3 rounded-lg hover:bg-pr-dark-gray transition-colors"><FontAwesomeIcon icon={faBoxesStacked} className="w-5 text-center text-lg" /> Control Stock</Link></li>
                             <li><Link to="/jefe/stock" className="flex items-center gap-3 text-gray-300 hover:text-pr-yellow py-2 px-3 rounded-lg hover:bg-pr-dark-gray transition-colors"><FontAwesomeIcon icon={faBookOpen} className="w-5 text-center text-lg" /> Stock</Link></li>
                             <li><Link to="/jefe/clientes" className="flex items-center gap-3 text-gray-300 hover:text-pr-yellow py-2 px-3 rounded-lg hover:bg-pr-dark-gray transition-colors"><FontAwesomeIcon icon={faUsers} className="w-5 text-center text-lg" /> Clientes</Link></li>
@@ -97,7 +99,7 @@ const JefeLayout = () => {
 
                 {isSidebarOpen && <div className="bg-gray-900/50 fixed inset-0 z-30 md:hidden" onClick={toggleSidebar}></div>}
 
-                <main id="main-content" className="flex-1 p-6 lg:p-8 transition-all duration-300 md:ml-64">
+                <main id="main-content" className="min-w-0 flex-1 p-6 lg:p-8 transition-all duration-300 md:ml-64">
                     <Outlet />
                 </main>
             </div>

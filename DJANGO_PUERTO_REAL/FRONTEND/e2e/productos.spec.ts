@@ -1,0 +1,40 @@
+import { test, expect } from '@playwright/test'
+
+test('crea y edita un producto y lo ofrece para comprar', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Nombre de usuario').fill('e2e_jefe')
+  await page.getByLabel('Contraseña').fill('e2e-test-password')
+  await page.getByRole('button', { name: 'Ingresar' }).click()
+  await expect(page).toHaveURL(/\/jefe\/home$/)
+  await page.locator('#sidebar-jefe').getByRole('link', { name: 'Productos', exact: true }).click()
+
+  const marca = Date.now()
+  const nombre = `Malbec ${marca}`
+  await page.getByRole('button', { name: 'Nuevo producto' }).click()
+  await page.getByLabel('Nombre', { exact: true }).fill(nombre)
+  await page.getByLabel('Código de barras (opcional)').fill(String(marca))
+  await page.getByLabel('Costo de compra').fill('1000')
+  await page.getByLabel('Precio de venta').fill('900')
+  await expect(page.getByText('El precio de venta es menor que el costo.')).toBeVisible()
+  await page.getByLabel('Precio de venta').fill('1500.50')
+  await page.getByLabel('Agregar categoría').fill(`Vinos ${marca}`)
+  await page.getByRole('button', { name: 'Crear categoría' }).click()
+  await expect(page.getByRole('combobox', { name: 'Categoría', exact: true }).locator('option:checked')).toHaveText(`Vinos ${marca}`)
+  await page.getByRole('button', { name: 'Guardar producto' }).click()
+  await expect(page.getByRole('status')).toContainText(`${nombre} creado.`)
+
+  await page.getByLabel('Buscar por nombre o código').fill(String(marca))
+  const fila = page.getByRole('row', { name: new RegExp(nombre) })
+  await expect(fila).toContainText('$ 1500.50')
+  await expect(fila).toContainText('Sin stock')
+  await page.getByRole('button', { name: `Editar ${nombre}` }).click()
+  await expect(page.getByLabel('Código de barras (opcional)')).toHaveValue(String(marca))
+  await page.getByLabel('Precio de venta').fill('1800')
+  await page.getByRole('button', { name: 'Guardar producto' }).click()
+  await expect(page.getByRole('status')).toHaveText(`Cambios guardados en ${nombre}.`)
+  await expect(fila).toContainText('$ 1800.00')
+
+  await page.getByRole('link', { name: 'Compras y proveedores' }).click()
+  await page.getByLabel('Buscar producto').fill(nombre)
+  await expect(page.getByRole('listitem').filter({ hasText: nombre })).toBeVisible()
+})
