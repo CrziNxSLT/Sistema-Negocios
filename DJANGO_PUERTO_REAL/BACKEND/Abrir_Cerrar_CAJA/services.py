@@ -5,7 +5,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.core.mail import send_mail
 
-from HOME.models import Cajas, Historial_Caja, Tipo_Evento, Estados, Fondo_Pagos, Movimiento_Fondo, Empleados
+from HOME.models import Cajas, Historial_Caja, Tipo_Evento, Estados, Fondo_Pagos, Movimiento_Fondo, Empleados, Tipos_Movimientos
 # Importar el servicio de auditoría
 from Auditoria.services import crear_registro
 
@@ -34,6 +34,40 @@ def _ultima_caja_cerrada():
 def _saldo_final_de_ayer() -> Decimal:
     ult = _ultima_caja_cerrada()
     return ult.monto_cierre_caja if ult else Decimal('0.00')
+
+def _cajas_abiertas_de(empleado):
+    """Cajas abiertas por el empleado; haber operado en una caja ajena no cuenta."""
+    ids = Historial_Caja.objects.filter(
+        empleado_hc=empleado, tipo_event_caja__nombre_evento='APERTURA', DELETE_Hcaja=False,
+    ).values('caja_hc_id')
+    return Cajas.objects.filter(
+        pk__in=ids, estado_caja__nombre_estado='ABIERTO', DELETE_Caja=False,
+    ).order_by('pk')
+
+def caja_activa_de(empleado, lock=False):
+    """Devuelve la única caja abierta del empleado. Con lock requiere una transacción."""
+    cajas = _cajas_abiertas_de(empleado)
+    if lock:
+        cajas = cajas.select_for_update()
+    encontradas = list(cajas[:2])
+    if not encontradas:
+        raise ValueError('No hay caja abierta para este empleado.')
+    if len(encontradas) > 1:
+        raise ValueError('Hay más de una caja abierta para este empleado.')
+    return encontradas[0]
+
+def _fondo_activo():
+    """Fondo de Pagos activo, bloqueado hasta el fin de la transacción."""
+    return Fondo_Pagos.objects.select_for_update().filter(
+        estado_fp__nombre_estado='ACTIVO').order_by('pk').first()
+
+def _tipo_fondo(nombre, is_transfer=False):
+    tipo = Tipos_Movimientos.objects.filter(nombre_movimiento=nombre).first()
+    return tipo or Tipos_Movimientos.objects.create(nombre_movimiento=nombre, is_transfer=is_transfer)
+
+def _exigir_positivo(monto):
+    if monto <= 0:
+        raise ValueError('El monto debe ser mayor que cero.')
 
 def _notificar_retiro(monto, motivo, usuario, destino, aprobador=""):
     destinatarios = getattr(settings, "MANAGER_EMAILS", [])
@@ -74,8 +108,7 @@ def abrir_caja_service(monto_inicial: Decimal = None, desc_ajuste: str = '', emp
         raise ValueError("Límite alcanzado: Ya hay 2 cajas abiertas en el sistema.")
 
     # Regla 2: 1 caja abierta por empleado.
-    cajas_del_empleado_ids = Historial_Caja.objects.filter(empleado_hc=empleado_actual).values_list('caja_hc_id', flat=True)
-    if Cajas.objects.filter(id_caja__in=cajas_del_empleado_ids, estado_caja=estado_abierto).exists():
+    if _cajas_abiertas_de(empleado_actual).exists():
         raise ValueError(f"Ya tienes una caja abierta. No puedes abrir otra.")
 
     with transaction.atomic():
@@ -114,27 +147,26 @@ def abrir_caja_service(monto_inicial: Decimal = None, desc_ajuste: str = '', emp
     return nueva_caja
 
 def retiro_service(monto: Decimal, motivo: str, destino: str, aprobador: str, empleado_actual: Empleados):
-    estado_abierto = Estados.objects.get(nombre_estado='ABIERTO')
-    cajas_del_empleado_ids = Historial_Caja.objects.filter(empleado_hc=empleado_actual).values_list('caja_hc_id', flat=True)
-    caja_activa = Cajas.objects.get(id_caja__in=cajas_del_empleado_ids, estado_caja=estado_abierto)
-
-    if monto > caja_activa.monto_teorico_caja:
-        raise ValueError('Saldo insuficiente en caja.')
+    _exigir_positivo(monto)
 
     with transaction.atomic():
+        caja_activa = caja_activa_de(empleado_actual, lock=True)
+        if monto > caja_activa.monto_teorico_caja:
+            raise ValueError('Saldo insuficiente en caja.')
+
         saldo_anterior = caja_activa.monto_teorico_caja
         caja_activa.monto_teorico_caja -= monto
         
         tipo_evento_retiro = None
         if destino == 'PARA_PAGOS_FONDO':
             tipo_evento_retiro = Tipo_Evento.objects.get(nombre_evento='TRANSFERENCIA_A_FONDO')
-            fondo = Fondo_Pagos.objects.filter(estado_fp__nombre_estado='ACTIVO').first() # Asumiendo un estado ACTIVO para Fondo_Pagos
+            fondo = _fondo_activo()
             if not fondo:
                 fondo = Fondo_Pagos.objects.create(saldo_fp=Decimal('0.00'), estado_fp=Estados.objects.get(nombre_estado='ACTIVO')) # Asumiendo un estado ACTIVO
             fondo.saldo_fp += monto
             fondo.save(update_fields=['saldo_fp'])
             Movimiento_Fondo.objects.create(
-                fondo_mov_fp=fondo, tipo_mov_fp="ENTRADA", monto_mov_fp=monto,
+                fondo_mov_fp=fondo, tipo_mov_fp=_tipo_fondo('ENTRADA'), monto_mov_fp=monto,
                 motivo_mov_fp=motivo, empleado_mov_fp=empleado_actual
             )
         else: # DEPOSITAR_OTROS o OTRO
@@ -173,23 +205,22 @@ def retiro_service(monto: Decimal, motivo: str, destino: str, aprobador: str, em
     return caja_activa
 
 def rendir_fondo_service(monto: Decimal, empleado_actual: Empleados):
-    estado_abierto = Estados.objects.get(nombre_estado='ABIERTO')
-    cajas_del_empleado_ids = Historial_Caja.objects.filter(empleado_hc=empleado_actual).values_list('caja_hc_id', flat=True)
-    caja_activa = Cajas.objects.get(id_caja__in=cajas_del_empleado_ids, estado_caja=estado_abierto)
-
-    fondo = Fondo_Pagos.objects.filter(estado_fp__nombre_estado='ACTIVO').first()
-    if not fondo:
-        raise ValueError('No existe un Fondo de Pagos activo.')
-
-    if monto > fondo.saldo_fp:
-        raise ValueError('Saldo insuficiente en el Fondo de Pagos.')
+    _exigir_positivo(monto)
 
     with transaction.atomic():
+        caja_activa = caja_activa_de(empleado_actual, lock=True)
+        fondo = _fondo_activo()
+        if not fondo:
+            raise ValueError('No existe un Fondo de Pagos activo.')
+        if monto > fondo.saldo_fp:
+            raise ValueError('Saldo insuficiente en el Fondo de Pagos.')
+
         # ↓ Fondo
         fondo.saldo_fp -= monto
         fondo.save(update_fields=['saldo_fp'])
         Movimiento_Fondo.objects.create(
-            fondo_mov_fp=fondo, tipo_mov_fp="SALIDA", monto_mov_fp=monto,
+            # Es un traslado: los reportes cuentan SALIDA como gasto.
+            fondo_mov_fp=fondo, tipo_mov_fp=_tipo_fondo('RENDICION_A_CAJA', is_transfer=True), monto_mov_fp=monto,
             motivo_mov_fp="Rendición a Caja", empleado_mov_fp=empleado_actual
         )
 
@@ -211,12 +242,32 @@ def rendir_fondo_service(monto: Decimal, empleado_actual: Empleados):
         )
     return caja_activa
 
-def cerrar_caja_service(monto_cierre_real: Decimal, observaciones_cierre: str, empleado_actual: Empleados):
-    estado_abierto = Estados.objects.get(nombre_estado='ABIERTO')
-    cajas_del_empleado_ids = Historial_Caja.objects.filter(empleado_hc=empleado_actual).values_list('caja_hc_id', flat=True)
-    caja_activa = Cajas.objects.get(id_caja__in=cajas_del_empleado_ids, estado_caja=estado_abierto)
+def movimiento_fondo_service(monto: Decimal, tipo: str, motivo: str, empleado_actual: Empleados):
+    """Registra una ENTRADA o SALIDA directa del Fondo de Pagos."""
+    _exigir_positivo(monto)
+    if tipo not in ('ENTRADA', 'SALIDA'):
+        raise ValueError('El tipo de movimiento debe ser ENTRADA o SALIDA.')
 
     with transaction.atomic():
+        fondo = _fondo_activo()
+        if not fondo:
+            raise ValueError('No existe un Fondo de Pagos activo.')
+        if tipo == 'SALIDA' and monto > fondo.saldo_fp:
+            raise ValueError('Saldo insuficiente en el Fondo de Pagos.')
+        fondo.saldo_fp += monto if tipo == 'ENTRADA' else -monto
+        fondo.save(update_fields=['saldo_fp'])
+        Movimiento_Fondo.objects.create(
+            fondo_mov_fp=fondo, tipo_mov_fp=_tipo_fondo(tipo), monto_mov_fp=monto,
+            motivo_mov_fp=motivo, empleado_mov_fp=empleado_actual
+        )
+    return fondo
+
+def cerrar_caja_service(monto_cierre_real: Decimal, observaciones_cierre: str, empleado_actual: Empleados):
+    if monto_cierre_real < 0:
+        raise ValueError('El monto de cierre no puede ser negativo.')
+
+    with transaction.atomic():
+        caja_activa = caja_activa_de(empleado_actual, lock=True)
         estado_cerrado = Estados.objects.get(nombre_estado='CERRADO')
         tipo_evento_cierre = Tipo_Evento.objects.get(nombre_evento='CIERRE')
 

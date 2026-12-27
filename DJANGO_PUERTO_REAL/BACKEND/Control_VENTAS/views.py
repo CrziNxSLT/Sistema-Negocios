@@ -1,6 +1,6 @@
 from autenticacion.permissions import operational_required
 from rest_framework import viewsets, status
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.decorators import action
 from django.http import HttpResponse
@@ -45,6 +45,12 @@ class VentasDashboardView(TemplateView):
 
 
 # --- Vistas de API ---
+class VentaNoAnulable(APIException):
+    """Interrumpe la anulación y revierte la transacción completa."""
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = "La venta no se puede anular."
+
+
 class VentaViewSet(viewsets.ModelViewSet):
     permission_classes = [IsOperationalUser]
     http_method_names = ['get', 'post', 'put', 'patch', 'head', 'options']
@@ -87,29 +93,30 @@ class VentaViewSet(viewsets.ModelViewSet):
                             status=status.HTTP_403_FORBIDDEN)
 
         with transaction.atomic():
-            instance = Ventas.objects.select_for_update().select_related(
-                'estado_venta', 'caja_venta', 'cliente_venta', 'promo_aplicada'
-            ).get(pk=instance.pk)
-            # Comprobar solicitud de anulación
-            nuevo_estado_id = request.data.get('estado_venta')
-            
+            # Sin select_related: MySQL bloquearía también la caja, y la venta
+            # bloquea en el orden stock, caja.
+            instance = Ventas.objects.select_for_update().get(pk=instance.pk)
+            # Una venta registrada solo admite la anulación; cualquier otro cambio
+            # la dejaría sin correspondencia con el stock y la caja.
+            if list(request.data) != ['estado_venta']:
+                raise ValidationError({"detail": "Solo se puede anular la venta. Envía únicamente estado_venta."})
+
             try:
                 estado_anulada = Estados.objects.get(nombre_estado='ANULADA')
             except Estados.DoesNotExist:
                 return Response({"error": "Estado 'ANULADA' no encontrado."}, status=status.HTTP_400_BAD_REQUEST)
 
             try:
-                solicita_anulacion = (
-                    nuevo_estado_id is not None
-                    and int(nuevo_estado_id) == estado_anulada.id_estado
-                )
+                solicita_anulacion = int(request.data['estado_venta']) == estado_anulada.id_estado
             except (TypeError, ValueError):
                 return Response(
                     {"error": "El estado de venta enviado no es válido."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+            if not solicita_anulacion:
+                raise ValidationError({"estado_venta": "Una venta registrada solo puede pasar a ANULADA."})
 
-            if solicita_anulacion and instance.estado_venta != estado_anulada:
+            if instance.estado_venta != estado_anulada:
                 # Comprobar límite de 20 minutos para anulación
                 time_diff = timezone.now() - instance.fecha_venta
                 if time_diff.total_seconds() > 1200: # 20 minutos
@@ -171,8 +178,11 @@ class VentaViewSet(viewsets.ModelViewSet):
                 
                 # Revertir Caja
                 caja = Cajas.objects.select_for_update().get(pk=instance.caja_venta_id)
+                if caja.DELETE_Caja or caja.estado_caja.nombre_estado != 'ABIERTO':
+                    raise VentaNoAnulable("La caja de esta venta ya está cerrada.")
                 
-                # Revertir ingreso de la venta
+                # La venta sumó solo su total: el vuelto nunca se descontó de la caja,
+                # por lo que tampoco se devuelve aquí.
                 monto_ingreso_original = instance.total_venta
                 saldo_anterior_caja = caja.monto_teorico_caja
                 caja.monto_teorico_caja -= monto_ingreso_original
@@ -189,23 +199,6 @@ class VentaViewSet(viewsets.ModelViewSet):
                     descripcion_hcaja=f"Egreso por anulacion de ingreso de venta ID: {instance.id_venta}"
                 )
 
-                # Revertir egreso por vuelto entregado (si lo hubo)
-                if hasattr(instance, 'vuelto_entregado') and instance.vuelto_entregado > 0:
-                    saldo_anterior_vuelto = caja.monto_teorico_caja
-                    caja.monto_teorico_caja += instance.vuelto_entregado
-                    caja.save()
-
-                    tipo_evento_ingreso_anulacion, _ = Tipo_Evento.objects.get_or_create(nombre_evento="ANULACION_VENTA_INGRESO")
-                    Historial_Caja.objects.create(
-                        caja_hc=caja,
-                        empleado_hc=empleado,
-                        tipo_event_caja=tipo_evento_ingreso_anulacion,
-                        cantidad_movida_hcaja=instance.vuelto_entregado,
-                        saldo_anterior_hcaja=saldo_anterior_vuelto,
-                        nuevo_saldo_hcaja=caja.monto_teorico_caja,
-                        descripcion_hcaja=f"Ingreso por anulacion de vuelto de venta ID: {instance.id_venta}"
-                    )
-                
                 # Revertir solo los puntos efectivamente acreditados por el QR.
                 if instance.cliente_venta and instance.puntos_cargados_qr:
                     cliente = Clientes.objects.select_for_update().get(pk=instance.cliente_venta_id)
@@ -243,13 +236,14 @@ class VentaViewSet(viewsets.ModelViewSet):
                     try:
                         estado_disponible = Estados.objects.get(nombre_estado='DISPONIBLE')
                     except Estados.DoesNotExist:
-                        from rest_framework.exceptions import ValidationError
                         raise ValidationError("Estado 'DISPONIBLE' no encontrado.")
                     instance.promo_aplicada.estado_promo_cli = estado_disponible
                     instance.promo_aplicada.save()
 
-            # Proceder con la actualización (ej., cambiando el estado a ANULADA)
-            return super().update(request, *args, **kwargs)
+                instance.estado_venta = estado_anulada
+                instance.save(update_fields=['estado_venta'])
+
+            return Response(self.get_serializer(instance).data)
 
     @action(detail=True, methods=['get'])
     def generate_ticket_pdf(self, request, pk=None):

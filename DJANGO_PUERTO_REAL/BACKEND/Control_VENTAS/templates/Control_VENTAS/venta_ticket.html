@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Ticket de venta {{ venta.id_venta }}</title>
+<style>
+  @page { size: 80mm 200mm; margin: 5mm; }
+  body { font-family: Helvetica; font-size: 9pt; }
+  h1 { font-size: 13pt; text-align: center; margin: 0; }
+  p { margin: 0 0 2pt 0; }
+  .centro { text-align: center; }
+  .anulada { font-size: 12pt; font-weight: bold; text-align: center; border: 1pt solid #000; padding: 3pt; }
+  table { width: 100%; }
+  td { padding: 2pt 0; vertical-align: top; }
+  .monto { text-align: right; }
+  .linea { border-top: 1pt solid #000; }
+  .total { font-size: 11pt; font-weight: bold; }
+</style>
+</head>
+<body>
+  <h1>Puerto Real</h1>
+  <p class="centro">Ticket de venta #{{ venta.id_venta|stringformat:"d" }}</p>
+  {% if venta.estado_venta.nombre_estado == 'ANULADA' %}<p class="anulada">VENTA ANULADA</p>{% endif %}
+  <p>Fecha: {{ venta.fecha_venta|date:"d/m/Y H:i" }}</p>
+  <p>Cliente: {% firstof venta.cliente_venta.user_cliente.get_full_name venta.cliente_venta.user_cliente.username %}</p>
+  <p>Atendido por: {% firstof venta.empleado_venta.user_empleado.get_full_name venta.empleado_venta.user_empleado.username %}</p>
+  <table>
+    {% for detalle in venta.detalles.all %}
+    <tr>
+      <td class="linea" width="65%">{{ detalle.producto_det_vent.nombre_producto }}<br>{{ detalle.cantidad_det_vent }} x $ {{ detalle.precio_unitario_det_vent|floatformat:"2g" }}</td>
+      <td class="linea monto" width="35%">$ {{ detalle.subtotal_det_vent|floatformat:"2g" }}</td>
+    </tr>
+    {% endfor %}
+    {% if venta.descuento_aplicado %}
+    <tr><td class="linea">Descuento</td><td class="linea monto">- $ {{ venta.descuento_aplicado|floatformat:"2g" }}</td></tr>
+    {% endif %}
+    <tr class="total"><td class="linea">TOTAL</td><td class="linea monto">$ {{ venta.total_venta|floatformat:"2g" }}</td></tr>
+    {% if venta.vuelto_entregado %}
+    <tr><td>Vuelto</td><td class="monto">$ {{ venta.vuelto_entregado|floatformat:"2g" }}</td></tr>
+    {% endif %}
+  </table>
+  <p class="centro">Documento no válido como factura</p>
+</body>
+</html>

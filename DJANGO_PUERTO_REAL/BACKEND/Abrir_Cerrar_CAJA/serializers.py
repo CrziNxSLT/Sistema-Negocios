@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 from HOME.models import Cajas, Historial_Caja, Fondo_Pagos, Movimiento_Fondo, Empleados, Estados, Tipo_Evento, Tipos_Movimientos
 from django.contrib.auth.models import User
@@ -69,23 +71,23 @@ class MovimientoFondoSerializer(serializers.ModelSerializer):
                 'tipo_mov_fp', 'monto_mov_fp', 'motivo_mov_fp', 'empleado_mov_fp')
 
 class AperturaCajaInputSerializer(serializers.Serializer):
-    monto_inicial = serializers.DecimalField(max_digits=10, decimal_places=2)
-    desc_ajuste = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    monto_inicial = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0'))
+    desc_ajuste = serializers.CharField(max_length=200, required=False, allow_blank=True)
 
 class RetiroInputSerializer(serializers.Serializer):
-    monto_retiro = serializers.DecimalField(max_digits=10, decimal_places=2)
-    motivo = serializers.CharField(max_length=255)
-    destino = serializers.CharField(max_length=50)
+    monto_retiro = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0.01'))
+    motivo = serializers.CharField(max_length=200)
+    destino = serializers.ChoiceField(choices=Historial_Caja.DESTINO_CHOICES)
     aprobador = serializers.CharField(max_length=255, required=False, allow_blank=True)
 
 class RendirFondoInputSerializer(serializers.Serializer):
-    monto_a_devolver = serializers.DecimalField(max_digits=10, decimal_places=2)
+    monto_a_devolver = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0.01'))
 
 class CerrarCajaInputSerializer(serializers.Serializer):
-    monto_cierre_real = serializers.DecimalField(max_digits=10, decimal_places=2)
-    observaciones_cierre = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    monto_cierre_real = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0'))
+    observaciones_cierre = serializers.CharField(max_length=200, required=False, allow_blank=True)
 
 class MovimientoFondoInputSerializer(serializers.Serializer):
-    monto = serializers.DecimalField(max_digits=12, decimal_places=2)
+    monto = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
     motivo = serializers.CharField(max_length=200, required=False, allow_blank=True)
     tipo = serializers.ChoiceField(choices=[("ENTRADA", "Entrada"), ("SALIDA", "Salida")])
