@@ -14,6 +14,7 @@ import JefeHome from './pages/jefe/JefeHome';
 import ClienteHome from './pages/cliente/ClienteHome';
 import PuntoVenta from './pages/PuntoVenta';
 import InventarioPage from './pages/InventarioPage';
+import ProductosPage from './pages/ProductosPage';
 import CajaPage from './pages/CajaPage';
 import ComprasPage from './pages/ComprasPage';
 import ClientesPage, { BuscarClientesPage, CatalogoClientePage, MiPerfilPage } from './pages/ClientesPage';
@@ -72,6 +73,7 @@ function App() {
           <Route path="stock" element={<InventarioPage />} />
           <Route path="control-stock" element={<InventarioPage />} />
           <Route path="caja" element={<CajaPage />} />
+          <Route path="productos" element={<ProductosPage />} />
           <Route path="compras" element={<ComprasPage key="compras" />} />
           <Route path="proveedores" element={<ComprasPage key="proveedores" inicial="proveedores" />} />
           <Route path="clientes" element={<ClientesPage />} />

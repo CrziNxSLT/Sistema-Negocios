@@ -31,7 +31,7 @@ const EmpleadoHome = () => {
                 <Link to="/empleado/stock" className="block bg-pr-dark p-6 rounded-lg shadow-lg hover:shadow-pr-yellow/20 hover:-translate-y-1 transition-all duration-300">
                     <FontAwesomeIcon icon={faPlusCircle} className="text-pr-yellow text-4xl mb-4" />
                     <h3 className="font-bold text-xl text-white mb-2">Stock</h3>
-                    <p className="text-pr-gray text-sm">Gestiona y da de alta nuevos productos en tu catálogo.</p>
+                    <p className="text-pr-gray text-sm">Busca productos y revisa sus existencias por lote.</p>
                 </Link>
 
                 <Link to="/empleado/clientes" className="block bg-pr-dark p-6 rounded-lg shadow-lg hover:shadow-pr-yellow/20 hover:-translate-y-1 transition-all duration-300">
